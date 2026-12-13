@@ -24,7 +24,7 @@ export function registerDocumentTools(server: McpServer, app: App) {
   }] }));
   }
   const document = { document_id: z.string().uuid() };
-  const device = { expected_device_id: z.string().uuid().describe('Intended device_id from system_status.') };
+  const device = { expected_device_id: z.guid().describe('Intended device_id from system_status.') };
   const workspace = { workspace_id: z.string().min(1).max(64).describe('Exact authorized workspace_id from workspace_list.') };
   const privateInput = { ...document, ...device, ticket: z.string().regex(/^[A-Za-z0-9_-]{43}$/) };
   const outputSchema = { ok: z.boolean(), source: z.object({ device_id: z.string(), device_name: z.string(), instance_id: z.string() }), data: z.unknown().optional(), error: toolErrorSchema.optional() };

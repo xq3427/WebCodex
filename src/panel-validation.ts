@@ -80,7 +80,8 @@ export function panelInvalid(issues: PanelIssue[], code='PANEL_CONFIG_INVALID'):
   return new AppError(code,'配置校验未通过，请修改列出的设置后再保存。',safePanelDetails({issues}));
 }
 export function panelFieldIssue(field:string, message:keyof typeof PANEL_ISSUE_MESSAGES): PanelIssue { return {field,message:PANEL_ISSUE_MESSAGES[message]}; }
-function issueField(parts: (string|number)[]):string {
+function issueField(parts: PropertyKey[]):string {
+  if(parts.some(part=>typeof part==='symbol'))return 'patch';
   if (parts[0]==='patch') parts=parts.slice(1);
   if (parts[0]==='tunnel' && parts[1]==='apiKey') return 'secrets.tunnelApiKey';
   if (parts[0]==='http' && parts[1]==='bearerToken') return 'secrets.httpBearerToken';
@@ -90,7 +91,7 @@ function issueField(parts: (string|number)[]):string {
 export function panelSchemaIssues(issues: ZodIssue[]): PanelIssue[] {
   const result:PanelIssue[]=[];
   for(const issue of issues) {
-    if(issue.code==='invalid_union') { result.push(...panelSchemaIssues(issue.unionErrors.flatMap(error=>error.issues))); continue; }
+    if(issue.code==='invalid_union' && issue.errors.length) { result.push(...panelSchemaIssues(issue.errors.flat().map(child=>({...child,path:[...issue.path,...child.path]})))); continue; }
     const field=issueField(issue.path);
     let message:string=PANEL_ISSUE_MESSAGES.invalid;
     if(issue.code==='unrecognized_keys')message=PANEL_ISSUE_MESSAGES.unsupported;

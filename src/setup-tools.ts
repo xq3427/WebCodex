@@ -13,6 +13,7 @@ import { setupReleaseCatalog } from './setup-catalog.js';
 type Platform = 'win32' | 'linux' | 'darwin';
 type Architecture = 'x64' | 'arm64';
 type Tool = 'git' | 'rg' | 'tunnel';
+type DownloadOptions = { maxBytes: number; proxyUrl?: string; onProgress?: (received: number) => void };
 type ReleaseAsset = { name: string; size: number; digest?: string; browser_download_url: string; url?: string };
 type Release = { tag_name: string; html_url: string; draft: boolean; prerelease: boolean; assets: ReleaseAsset[] };
 type Member = { name: string; data?: Buffer; executable: boolean };
@@ -33,7 +34,7 @@ export interface SetupToolsDependencies {
   platform?: Platform;
   arch?: Architecture;
   env?: NodeJS.ProcessEnv;
-  download?: (url: string, options: { maxBytes: number; proxyUrl?: string }) => Promise<Buffer>;
+  download?: (url: string, options: DownloadOptions) => Promise<Buffer>;
   probe?: (executable: string) => Promise<string | undefined>;
 }
 export interface SetupToolsResult {
@@ -44,6 +45,8 @@ const ARCHIVE_LIMIT = 128 * 1024 * 1024;
 const EXTRACT_LIMIT = 512 * 1024 * 1024;
 const FILE_LIMIT = 256 * 1024 * 1024;
 const META_LIMIT = 4 * 1024 * 1024;
+const DOWNLOAD_IDLE_SECONDS = 30;
+const PROGRESS_INTERVAL_MS = 5_000;
 const MAX_MEMBERS = 20_000;
 const repositories = { git: 'git-for-windows/git', rg: 'BurntSushi/ripgrep', tunnel: 'openai/tunnel-client' } as const;
 const directories = { git: 'git', rg: 'ripgrep', tunnel: 'tunnel-client' } as const;
@@ -59,6 +62,16 @@ const recordedPath = (root: string, value: unknown) => {
   return resolved;
 };
 
+// Only locally authored reasons are safe to include in retry messages.
+class DownloadFailure extends AppError {
+  constructor(readonly reason: string, retry = 'Check your internet connection or setup proxy, then rerun setup.') {
+    super('SETUP_DOWNLOAD_FAILED', reason + ' ' + retry);
+  }
+}
+function downloadSize(bytes: number): string {
+  if (bytes < 1024) return bytes + ' B';
+  return bytes < 1024 * 1024 ? (bytes / 1024).toFixed(1) + ' KiB' : (bytes / (1024 * 1024)).toFixed(1) + ' MiB';
+}
 function officialUrl(input: string): URL {
   let url: URL;
   try { url = new URL(input); } catch { throw error('SETUP_SOURCE_DENIED', 'Dependency downloads require official HTTPS release sources.'); }
@@ -82,25 +95,40 @@ async function proxyConnection(proxy: URL, hostname: string, signal: AbortSignal
       method: 'CONNECT', path: hostname + ':443', headers: { Host: hostname + ':443' }, signal, agent: false,
     });
     request.once('error', reject);
-    request.once('response', response => { response.destroy(); reject(error('SETUP_DOWNLOAD_FAILED', 'The configured proxy did not establish a secure connection.')); });
+    request.once('response', response => { response.destroy(); reject(new DownloadFailure('The configured proxy did not establish a secure connection.')); });
     request.once('connect', (response, socket, head) => {
-      if (response.statusCode !== 200 || head.length) { socket.destroy(); reject(error('SETUP_DOWNLOAD_FAILED', 'The configured proxy did not establish a secure connection.')); return; }
+      if (response.statusCode !== 200 || head.length) { socket.destroy(); reject(new DownloadFailure('The configured proxy did not establish a secure connection.')); return; }
       const secured = tls.connect({ socket, servername: hostname, rejectUnauthorized: true, ALPNProtocols: ['http/1.1'] });
-      const abort = () => secured.destroy(new Error('Setup download deadline exceeded.'));
+      const abort = () => secured.destroy(signal.reason);
       signal.addEventListener('abort', abort, { once: true });
       secured.once('close', () => signal.removeEventListener('abort', abort));
       secured.once('error', reject);
       secured.once('secureConnect', () => { if (signal.aborted) abort(); else resolve(secured); });
+      if (signal.aborted) abort();
     });
     request.end();
   });
 }
-async function downloadOfficial(input: string, options: { maxBytes: number; proxyUrl?: string }): Promise<Buffer> {
+async function downloadOfficial(input: string, options: DownloadOptions): Promise<Buffer> {
   const proxy = proxyAddress(options.proxyUrl), controller = new AbortController();
-  const deadline = setTimeout(() => controller.abort(), 180_000);
+  const archive = options.maxBytes === ARCHIVE_LIMIT, totalSeconds = archive ? 600 : 180;
+  // The total budget spans every redirect. The idle budget also covers DNS,
+  // proxy negotiation, TLS and waiting for the first response headers.
+  const deadline = setTimeout(() => controller.abort(new DownloadFailure(
+    `The official ${archive ? 'archive' : 'metadata'} download reached its ${totalSeconds}-second limit.`
+  )), totalSeconds * 1000);
+  let idle: NodeJS.Timeout | undefined, headersReceived = false, lastReport = Date.now();
+  function markProgress() {
+    clearTimeout(idle);
+    idle = setTimeout(() => controller.abort(new DownloadFailure(headersReceived
+      ? `No download data arrived for ${DOWNLOAD_IDLE_SECONDS} seconds.`
+      : `No response arrived within ${DOWNLOAD_IDLE_SECONDS} seconds.`)), DOWNLOAD_IDLE_SECONDS * 1000);
+  }
   try {
     let url = officialUrl(input);
     for (let redirects = 0; redirects <= 5; redirects++) {
+      headersReceived = false;
+      markProgress();
       let agent: https.Agent | undefined;
       if (proxy) {
         const socket = await proxyConnection(proxy, url.hostname, controller.signal);
@@ -121,20 +149,29 @@ async function downloadOfficial(input: string, options: { maxBytes: number; prox
               response.destroy(); return;
             }
             if (response.statusCode !== 200) {
-              reject(error('SETUP_DOWNLOAD_FAILED', response.statusCode === 403 || response.statusCode === 429
-                ? 'GitHub public downloads are rate limited or unavailable. Retry later or configure the setup HTTPS proxy; no API credential is required.'
-                : `Official dependency download failed (HTTP ${response.statusCode ?? 'unknown'}). Check network access or the configured setup proxy.`));
+              reject(response.statusCode === 403 || response.statusCode === 429
+                ? new DownloadFailure(`GitHub public downloads are rate limited or unavailable (HTTP ${response.statusCode}).`, 'Wait and rerun setup or use a setup proxy. No API key is required.')
+                : new DownloadFailure(`Official dependency download failed (HTTP ${response.statusCode ?? 'unknown'}).`));
               response.destroy(); return;
             }
             const declared = response.headers['content-length'];
             if (declared && (!/^\d+$/.test(declared) || !Number.isSafeInteger(Number(declared)) || Number(declared) > options.maxBytes) || response.headers['content-encoding'] && response.headers['content-encoding'] !== 'identity') {
               reject(error('SETUP_DOWNLOAD_INVALID', 'The dependency response exceeds its size limit or uses an unexpected encoding.')); response.destroy(); return;
             }
+            headersReceived = true;
+            markProgress();
             const chunks: Buffer[] = []; let length = 0;
             response.on('data', (chunk: Buffer) => {
+              if (!chunk.length || controller.signal.aborted || response.destroyed) return;
               length += chunk.length;
-              if (length > options.maxBytes) { reject(error('SETUP_DOWNLOAD_INVALID', 'The dependency response exceeds its size limit.')); response.destroy(); }
-              else chunks.push(chunk);
+              if (length > options.maxBytes) { reject(error('SETUP_DOWNLOAD_INVALID', 'The dependency response exceeds its size limit.')); response.destroy(); return; }
+              chunks.push(chunk);
+              markProgress();
+              const now = Date.now();
+              if (options.onProgress && now - lastReport >= PROGRESS_INTERVAL_MS) {
+                lastReport = now;
+                try { options.onProgress(length); } catch (cause) { reject(cause); response.destroy(); }
+              }
             });
             response.once('end', () => {
               if (declared && Number(declared) !== length) reject(error('SETUP_DOWNLOAD_INVALID', 'The dependency download is incomplete.'));
@@ -147,11 +184,12 @@ async function downloadOfficial(input: string, options: { maxBytes: number; prox
         url = result;
       } finally { agent?.destroy(); }
     }
-    throw error('SETUP_DOWNLOAD_FAILED', 'The official dependency download exceeded its redirect limit.');
+    throw new DownloadFailure('The official dependency download exceeded its redirect limit.');
   } catch (cause) {
+    if (controller.signal.aborted) throw controller.signal.reason;
     if (cause instanceof AppError) throw cause;
-    throw error('SETUP_DOWNLOAD_FAILED', 'The official dependency download could not finish within 180 seconds. Check network access or supply the setup proxy option.');
-  } finally { clearTimeout(deadline); }
+    throw new DownloadFailure(headersReceived ? 'The download connection was interrupted.' : 'Could not connect to the official download service.');
+  } finally { clearTimeout(deadline); clearTimeout(idle); }
 }
 
 function safeMember(input: string, directory: boolean): string {
@@ -346,22 +384,28 @@ async function install(tool: Tool, toolsDir: string, platform: Platform, arch: A
   const existing = await existingInstall(root, tool, platform, arch);
   if (existing) { options.onProgress?.(`${tool}: using the verified local installation.`); return existing; }
   const download = deps.download ?? downloadOfficial;
-  const get = async (url: string, maxBytes: number) => {
+  const get = async (url: string, maxBytes: number, onProgress?: DownloadOptions['onProgress']) => {
     officialUrl(url);
-    const bytes = await download(url, { maxBytes, proxyUrl: options.proxyUrl });
+    const bytes = await download(url, { maxBytes, proxyUrl: options.proxyUrl, onProgress });
     if (!Buffer.isBuffer(bytes) || bytes.length > maxBytes) throw error('SETUP_DOWNLOAD_INVALID', 'Dependency response exceeds its size limit.');
     return bytes;
   };
   const getAsset = async (asset: ReleaseAsset, maxBytes: number) => {
-    if (!asset.url) return get(asset.browser_download_url, maxBytes);
-    try { return await get(asset.url, maxBytes); }
+    const progress = maxBytes === ARCHIVE_LIMIT && options.onProgress ? (received: number) => {
+      // Use the official asset size even on chunked responses. Reserve 100%
+      // for a verified archive, independent of the HTTP headers.
+      if (received < asset.size) options.onProgress?.(`${tool}: downloaded ${downloadSize(received)} of ${downloadSize(asset.size)} (${Math.floor(received * 100 / asset.size)}%).`);
+    } : undefined;
+    if (!asset.url) return get(asset.browser_download_url, maxBytes, progress);
+    try { return await get(asset.url, maxBytes, progress); }
     catch (cause) {
       // Both routes name this exact public release asset. A transient API
       // failure/rate limit may use its public download URL, never new mirrors.
       // Source-policy or byte-integrity failures do not enter this fallback.
       if (!(cause instanceof AppError) || cause.code !== 'SETUP_DOWNLOAD_FAILED') throw cause;
-      options.onProgress?.(`${tool}: the public asset API is unavailable; trying the same verified release download URL.`);
-      return get(asset.browser_download_url, maxBytes);
+      const reason = cause instanceof DownloadFailure ? cause.reason : 'The public asset API is unavailable.';
+      options.onProgress?.(`${tool}: ${reason} Retrying the same file from the official release page.`);
+      return get(asset.browser_download_url, maxBytes, progress);
     }
   };
   options.onProgress?.(`${tool}: checking the official release.`);
@@ -373,7 +417,8 @@ async function install(tool: Tool, toolsDir: string, platform: Platform, arch: A
       // Only metadata unavailability uses this pinned fallback; malformed data
       // and source-policy failures are never replaced by a guessed release.
       release = structuredClone(setupReleaseCatalog[tool]);
-      options.onProgress?.(`${tool}: the public release API is unavailable; using the bundled verified release ${release.tag_name}.`);
+      const reason = cause instanceof DownloadFailure ? cause.reason : 'The public release API is unavailable.';
+      options.onProgress?.(`${tool}: ${reason} Using the bundled verified release ${release.tag_name}.`);
     } else if (cause instanceof AppError) throw cause;
     else throw error('SETUP_RELEASE_INVALID', 'The official release metadata is malformed.');
   }
@@ -419,6 +464,7 @@ async function install(tool: Tool, toolsDir: string, platform: Platform, arch: A
     // stale/blocked release-page redirects on some local networks.
     const bytes = await getAsset(asset, asset === archive ? ARCHIVE_LIMIT : META_LIMIT);
     if (bytes.length !== asset.size || sha(bytes) !== checksums.get(asset.name)) throw error('SETUP_CHECKSUM_MISMATCH', 'The official dependency download did not match its published size and SHA-256. No tool was installed.');
+    if (asset === archive) options.onProgress?.(`${tool}: downloaded ${downloadSize(bytes.length)} (100%). SHA-256 verified. Extracting files.`);
     payloads.set(asset.name, bytes);
   }
   const members = extractMembers(payloads.get(filename)!, filename);

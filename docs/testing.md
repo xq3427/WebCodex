@@ -371,3 +371,27 @@ GitHub workflow 配置 Windows、Ubuntu、macOS，固定 Node.js 22.16.0，并�
 创建 GitHub 仓库后核对 CI，并在具备权限的真实 ChatGPT 连接中验证设备/工作区、文本创建及读回、修改冲突和恢复、Codex 接续，以及用户已启用时的程序执行。
 
 原文件自动上传暂停，不纳入已完成能力。不要用本地组件、传输字节、上传回执、文件卡片或旧版本网页截图代替新版本正文读取证据。
+
+## 2026-12-13 安装与回归
+
+Windows 使用 Node.js 22.16.0 测试本地构建 `0.16.0-preview.19`，1118 项通过，0 项失败，4 项因当前账户无法创建符号链接而跳过。打包测试 7 项通过，包含在独立目录安装生产依赖、运行 CLI 并验证内置文档组件。
+
+安装器共 18 项测试。Windows 通过 17 项，跳过 1 项 Linux 专项。Debian 12.14 离线容器使用普通账户和 Node.js 22.23.2，通过 13 项，跳过 5 项 Windows 专项。两平台均验证了首次初始化中断时不生成启动器，用原工作区和代理参数可以重试。升级时配置校验失败仍能使用旧启动器，重试成功后才会切换。
+
+Windows 首装测试使用含中文和空格的独立目录、空 npm 缓存和仅含系统工具与 PowerShell 5.1 的 PATH。安装器自动识别了适用于 GitHub 的系统代理，成功下载并校验便携 Node、MinGit、ripgrep 和 tunnel-client。`doctor`、实际文件创建与读回删除、管理页和接口均通过。另从原始 `preview.18` 发布包升级并离线重复安装，原 JSON 配置和旧版程序保持不变。此轮未测试 macOS 真机或使用真实 ChatGPT 账号连接。
+
+### Linux 文件身份检查
+
+Windows 跳过的 4 项符号链接测试已在 Linux 另行运行并全部通过。这次复测使用 Node.js 22.23.2 和独立的 Debian 12 运行库，覆盖 Python 环境、可执行文件、项目说明和文件复制。CentOS 7 自带的 glibc 2.17 无法直接运行官方便携 Node，安装器已在下载前提示需要 glibc 2.28 或更高版本。
+
+实测旧版 Docker 容器里通过 `statx` 读取创建时间时返回 `ENOSYS`。Node 报告的创建时间会随目录内容改变，同一台机器的宿主系统则能提供稳定的创建时间。这会触发配置冲突或工作区身份检查。建议更新容器运行环境，或改用具备稳定文件创建时间的受支持系统。不要删除工作区身份记录来跳过检查。
+
+### 前一轮 Windows 全新安装
+
+验收对象为 `WebCodex-0.16.0-preview.18-setup.zip`，SHA-256：`0dea9610ede132749358ee2208e48d0ac6d15e07bcf778a802961991c428af09`。在 Windows PowerShell 5.1 新建的临时目录中，从该 ZIP 解压并使用 `install.cmd -InstallDir <临时安装目录> -Workspace <临时工作区> -NoPanel` 安装。启动安装器与安装后的启动器时，将 `PATH` 限制为 Windows 系统目录和 PowerShell 目录，使用空 npm 缓存和空 npm 配置文件，未继承 WebCodex 配置，也未提供 API key 或 Tunnel ID；未修改系统 PATH、全局工具或系统服务。
+
+该 ZIP 对应的首次安装真实下载了官方 Node.js 22.23.2 Windows x64、MinGit 2.56.1.2、ripgrep 16.0.0 和 tunnel-client 0.0.23。Node ZIP SHA-256 为 `1177b4137ba5adaa56354ae40f1080c7450e8ae09cecb47da459d1c52ac99f97`；Git、ripgrep 和 tunnel-client 均由安装器依据对应官方发布元数据/校验清单验证 SHA-256。npm 从官方 registry 安装 101 个生产依赖包。安装器返回码为 0。
+
+安装后使用同一精简 PATH 运行 `start-webcodex.cmd doctor` 和 `start-webcodex.cmd access check`，两者均返回 0；doctor 确认便携 Node、Git、ripgrep 和工作区可用，access check 实际创建、读回并删除工作区探测文件，报告 `full_access_ready=true`。另用安装后生成的启动器启动本机管理面板：页面、配置读取、运行状态读取均返回 HTTP 200，访问检查通过，临时面板进程随后关闭，配置文件字节保持不变。
+
+此项验收仅覆盖上述校验值对应的 ZIP。未连接真实 ChatGPT 或 Tunnel 服务，外部连接协商需单独验证。

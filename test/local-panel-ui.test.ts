@@ -196,6 +196,53 @@ test('local panel discards stale file metadata after switching workspaces', asyn
   assert.equal(h.requests.filter(request => request.url.pathname === '/api/files').at(-1)!.url.searchParams.get('workspace_id'), 'code');
 });
 
+test('local panel normalizes valid relative file paths before checking returned identity', async () => {
+  const h = harness(); await h.settle();
+  for (const relative of ['论文//报告.pdf', './论文/./报告.pdf', '.\\论文\\.\\报告.pdf']) {
+    h.get('directory').value = relative; await h.get('inspect-path').trigger('click');
+    assert.deepEqual(JSON.parse(h.requests.at(-1)!.init.body), { workspace_id: 'research', path: PATH });
+    assert.equal(h.get('copy-path').disabled, false); assert.equal(h.get('reveal').disabled, false);
+    assert.match(h.get('file-feedback').textContent, /已取得文件信息/);
+  }
+  const before = h.requests.length;
+  for (const relative of ['论文/../报告.pdf', './..//报告.pdf', 'E:\\论文\\报告.pdf', '\\\\server\\报告.pdf']) {
+    h.get('directory').value = relative; await h.get('inspect-path').trigger('click');
+    assert.equal(h.get('file-info').hidden, true); assert.equal(h.get('file-absolute').value, '');
+    assert.equal(h.get('copy-path').disabled, true); assert.equal(h.get('reveal').disabled, true);
+  }
+  assert.equal(h.requests.length, before, 'normalization must never erase a parent-directory or absolute-path boundary');
+});
+
+test('invalid file selection supersedes a pending request for a previously selected file', async () => {
+  let release!: (value: unknown) => void; let h!: ReturnType<typeof harness>;
+  h = harness({ fetch: (url, init) => url.pathname === '/api/file-info' ? new Promise(resolve => { release = resolve; }) : h.defaultFetch(url, init) });
+  await h.settle(); const pending = h.button('file-rows', '报告.pdf').trigger('click'); await h.settle();
+  h.get('directory').value = 'E:/test.xlsx'; await h.get('inspect-path').trigger('click');
+  release(reply(fileInfo())); await pending;
+  assert.match(h.get('file-feedback').textContent, /相对路径/); assert.equal(h.get('file-info').hidden, true);
+  assert.equal(h.get('file-absolute').value, ''); assert.equal(h.get('copy-path').disabled, true); assert.equal(h.get('reveal').disabled, true);
+  await h.get('copy-path').trigger('click'); await h.get('reveal').trigger('click');
+  assert.deepEqual(h.copied, []); assert.equal(h.requests.some(request => request.url.pathname === '/api/reveal'), false);
+});
+
+test('local panel explains safe file API error codes without exposing server messages', async () => {
+  const cases: Array<[string, string, RegExp]> = [
+    ['/api/files', 'NOT_DIRECTORY', /不是目录/], ['/api/files', 'ACCESS_DENIED', /操作系统账户无权访问/],
+    ['/api/files', 'WORKSPACE_UNAVAILABLE', /磁盘或网络目录已连接/], ['/api/file-info', 'NOT_FOUND', /文件或目录不存在/],
+    ['/api/file-info', 'PATH_DENIED', /受保护目录/], ['/api/file-info', 'FILE_CHANGED', /读取期间发生变化/],
+    ['/api/reveal', 'REVEAL_UNAVAILABLE', /复制完整路径/], ['/api/file-info', 'PRIVATE_UNKNOWN_CODE', /暂时无法完成操作/]
+  ];
+  for (const [route, code, expected] of cases) {
+    let h!: ReturnType<typeof harness>;
+    h = harness({ fetch: (url, init) => url.pathname === route ? reply({ ok: false, error: { code, message: SECRET } }, 422) : h.defaultFetch(url, init) });
+    await h.settle();
+    if (route !== '/api/files') await h.button('file-rows', '报告.pdf').trigger('click');
+    if (route === '/api/reveal') await h.get('reveal').trigger('click');
+    assert.match(h.get(route === '/api/files' ? 'files-feedback' : 'file-feedback').textContent, expected, code);
+    assert.equal(h.allText().includes(SECRET), false, code);
+  }
+});
+
 test('local panel rejects mismatched file identities without enabling local actions', async () => {
   let h!: ReturnType<typeof harness>;
   h = harness({ fetch: (url, init) => url.pathname === '/api/file-info' ? reply(fileInfo({ workspace_id: 'another-device-workspace' })) : h.defaultFetch(url, init) });

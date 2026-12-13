@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { mkdtemp, mkdir, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { defaultConfig } from '../src/config.js';
@@ -206,6 +207,101 @@ test('spawn failure reports failed instead of running or succeeded', async t => 
   assert.equal(job.status, 'failed');
   assert.ok(job.error);
   assert.notEqual(job.exit_code, 0);
+});
+
+test('a failed start audit rolls back the queued job before launch', async t => {
+  const { jobs, store } = await fixture(t, { maxConcurrent: 1 });
+  store.db.exec("CREATE TRIGGER fail_start_audit BEFORE INSERT ON audit_events WHEN NEW.event='exec.start' BEGIN SELECT RAISE(ABORT, 'injected start audit failure'); END");
+  const input = { workspace_id: 'default', executable: 'node', args: ['-e', 'process.exit(0)'], idempotency_key: 'start-audit-failure' };
+  await assert.rejects(jobs.start(input), /injected start audit failure/);
+  assert.equal(store.db.prepare('SELECT COUNT(*) AS count FROM webcodex_jobs').get()?.count, 0);
+  assert.deepEqual(jobs.list({ workspace_id: 'default' }).jobs, []);
+  store.db.exec('DROP TRIGGER fail_start_audit');
+  const next = await jobs.start({ ...input, idempotency_key: 'after-start-audit-failure' });
+  assert.equal((await ended(jobs, next.job_id)).status, 'succeeded');
+});
+
+test('spawn status journal failure settles start and stops the launched process', { timeout: 10000 }, async t => {
+  const { jobs, store } = await fixture(t);
+  store.db.exec("CREATE TRIGGER fail_job_running BEFORE UPDATE OF status ON webcodex_jobs WHEN NEW.status='running' BEGIN SELECT RAISE(ABORT, 'injected spawn state failure'); END");
+  let jobId = '';
+  await assert.rejects(jobs.start({ workspace_id: 'default', executable: 'node', args: ['-e', 'setInterval(()=>{},1000)'], idempotency_key: 'spawn-journal-failure' }), (error: any) => {
+    assert.equal(error.code, 'EXECUTION_UNKNOWN');
+    jobId = error.details?.job_id;
+    assert.ok(jobId);
+    return true;
+  });
+  assert.equal((await ended(jobs, jobId)).status, 'failed');
+  store.db.exec('DROP TRIGGER fail_job_running');
+  const next = await jobs.start({ workspace_id: 'default', executable: 'node', args: ['-e', 'process.exit(0)'], idempotency_key: 'after-spawn-journal-failure' });
+  assert.equal((await ended(jobs, next.job_id)).status, 'succeeded');
+});
+
+test('job output journal failure fails and stops only that job without escaping the stream callback', async t => {
+  const { jobs, store } = await fixture(t);
+  const job = await jobs.start({ workspace_id: 'default', executable: 'node',
+    args: ['-e', "setTimeout(()=>process.stdout.write('trigger'),100);setInterval(()=>{},1000)"], idempotency_key: 'output-journal-failure' });
+  // Inject a SQLite write failure in the same path used when the state disk is
+  // full or its journal becomes unavailable. The MCP service and test process
+  // must stay alive while the managed child is stopped and marked failed.
+  store.db.exec("CREATE TRIGGER fail_job_chunk_insert BEFORE INSERT ON webcodex_job_chunks BEGIN SELECT RAISE(ABORT, 'injected output journal failure'); END");
+  const result = await ended(jobs, job.job_id);
+  assert.equal(result.status, 'failed');
+  assert.equal(result.output_truncated, true);
+  assert.equal(result.error, 'Process activity could not be saved to the local job journal.');
+  assert.equal(jobs.list({ workspace_id: 'default' }).jobs[0]?.status, 'failed');
+  store.db.exec('DROP TRIGGER fail_job_chunk_insert');
+  const next = await jobs.start({ workspace_id: 'default', executable: 'node', args: ['-e', "console.log('next job')"], idempotency_key: 'after-output-journal-failure' });
+  const nextResult = await ended(jobs, next.job_id);
+  assert.equal(nextResult.status, 'succeeded');
+  assert.equal(nextResult.output.map(chunk => chunk.text).join(''), 'next job\n');
+});
+
+test('job completion audit failure releases its process slot without escaping the close callback', async t => {
+  const { jobs, store } = await fixture(t, { maxConcurrent: 1 });
+  store.db.exec("CREATE TRIGGER fail_job_end_audit BEFORE INSERT ON audit_events WHEN NEW.event='exec.end' BEGIN SELECT RAISE(ABORT, 'injected completion audit failure'); END");
+  const job = await jobs.start({ workspace_id: 'default', executable: 'node', args: ['-e', 'process.exit(0)'], idempotency_key: 'completion-audit-failure' });
+  assert.equal((await ended(jobs, job.job_id)).status, 'succeeded');
+  store.db.exec('DROP TRIGGER fail_job_end_audit');
+  const next = await jobs.start({ workspace_id: 'default', executable: 'node', args: ['-e', 'process.exit(0)'], idempotency_key: 'after-completion-audit-failure' });
+  assert.equal((await ended(jobs, next.job_id)).status, 'succeeded');
+});
+
+test('a rejected completion is recorded as unknown for both waiters and the panel', async t => {
+  const { jobs, store, ctx } = await fixture(t);
+  store.db.exec("CREATE TRIGGER fail_success BEFORE UPDATE OF status ON webcodex_jobs WHEN NEW.status='succeeded' BEGIN SELECT RAISE(ABORT, 'injected completion failure'); END");
+  const job = await jobs.start({ workspace_id: 'default', executable: 'node', args: ['-e', 'process.exit(0)'], stdin: 'pipe', idempotency_key: 'completion-fallback' });
+  const result = await jobs.wait({ workspace_id: 'default', job_id: job.job_id, wait_ms: 5000 });
+  assert.equal(result.wait_reason, 'terminal');
+  assert.equal(result.status, 'unknown');
+  assert.equal(result.stdin.state, 'closed');
+  assert.equal(result.exit_code, null);
+  const panel = new DatabaseSync(path.join(ctx.config.stateDir, 'webcodex.sqlite'), { readOnly: true });
+  try {
+    const row = panel.prepare('SELECT status, stdin_state, ended_at, error FROM webcodex_jobs WHERE job_id=?').get(job.job_id)!;
+    assert.equal(row.status, 'unknown');
+    assert.equal(row.stdin_state, 'closed');
+    assert.ok(row.ended_at);
+    assert.match(String(row.error), /final state could not be saved/);
+    assert.equal(panel.prepare("SELECT COUNT(*) AS count FROM webcodex_jobs WHERE status IN ('queued','running')").get()?.count, 0);
+  } finally { panel.close(); }
+});
+
+test('unpersisted process completion stays unknown consistently in poll wait tail list and cancel', async t => {
+  const { jobs, store } = await fixture(t, { maxConcurrent: 1 });
+  const job = await jobs.start({ workspace_id: 'default', executable: 'node', args: ['-e', 'setTimeout(()=>process.exit(0),100)'], stdin: 'pipe', idempotency_key: 'terminal-journal-failure' });
+  store.db.exec("CREATE TRIGGER fail_job_terminal BEFORE UPDATE ON webcodex_jobs WHEN NEW.status<>'running' OR NEW.stdin_state='closed' BEGIN SELECT RAISE(ABORT, 'injected terminal state failure'); END");
+  const completed = await ended(jobs, job.job_id);
+  assert.equal(completed.status, 'unknown');
+  assert.equal(completed.stdin.state, 'closed');
+  assert.equal((await jobs.wait({ workspace_id: 'default', job_id: job.job_id })).terminal, true);
+  assert.equal(jobs.tail({ workspace_id: 'default', job_id: job.job_id }).status, 'unknown');
+  assert.equal(jobs.tail({ workspace_id: 'default', job_id: job.job_id }).terminal, true);
+  assert.equal(jobs.list({ workspace_id: 'default' }).jobs[0]?.status, 'unknown');
+  assert.equal((await jobs.cancel({ workspace_id: 'default', job_id: job.job_id })).status, 'unknown');
+  store.db.exec('DROP TRIGGER fail_job_terminal');
+  const next = await jobs.start({ workspace_id: 'default', executable: 'node', args: ['-e', 'process.exit(0)'], idempotency_key: 'after-terminal-journal-failure' });
+  assert.equal((await ended(jobs, next.job_id)).status, 'succeeded');
 });
 
 test('restart marks stale jobs unknown and never signals their recorded PID', async t => {

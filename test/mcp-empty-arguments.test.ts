@@ -167,10 +167,11 @@ for (const mode of ['stdio', 'http'] as const) {
           assertOmitted(c.sent, tool);
           assert.equal(response.isError, true);
           const diagnostic = textDiagnostic(response);
-          assert.match(diagnostic, /MCP error -32602: Input validation error/);
+          assert.equal(Number(/MCP error (-?\d+):/.exec(diagnostic)?.[1]), -32602);
           assert.ok(diagnostic.includes(tool));
-          assert.match(diagnostic, /workspace_id|expected_device_id|path/);
-          assert.match(diagnostic, /Required/);
+          for (const field of ['workspace_id', 'expected_device_id', 'path']) {
+            assert.ok(diagnostic.split('\n').some(line => line.includes(field) && /undefined/.test(line)), `${field} must be rejected as missing, regardless of parser wording.`);
+          }
           assert.notEqual(response.structuredContent?.ok, true);
           assert.equal(response._meta, undefined);
         }

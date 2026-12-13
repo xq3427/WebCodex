@@ -337,11 +337,14 @@ export class WebSessionService {
     if (total > this.config.maxEvents) db.prepare('DELETE FROM web_session_events WHERE event_id IN (SELECT event_id FROM web_session_events ORDER BY created_at ASC LIMIT ?)').run(total - this.config.maxEvents);
     const turnCount = Number((db.prepare('SELECT COUNT(*) AS count FROM web_session_turns').get() as { count: number }).count);
     if (turnCount > this.config.maxEvents) db.prepare('DELETE FROM web_session_turns WHERE turn_id IN (SELECT turn_id FROM web_session_turns ORDER BY created_at ASC LIMIT ?)').run(turnCount - this.config.maxEvents);
-    // Keep the workspace journal bounded even when many short events have small payloads.
+    // Bound the occupied SQLite pages. DELETE frees pages for reuse without
+    // reducing page_count, so the file's high-water size must not make every
+    // subsequent activity delete the entire live journal.
     for (let attempt = 0; attempt < 32; attempt++) {
       const pageCount = Number((db.prepare('PRAGMA page_count').get() as { page_count?: number } | undefined)?.page_count ?? 0);
+      const freePages = Number((db.prepare('PRAGMA freelist_count').get() as { freelist_count?: number } | undefined)?.freelist_count ?? 0);
       const pageSize = Number((db.prepare('PRAGMA page_size').get() as { page_size?: number } | undefined)?.page_size ?? 4096);
-      if (pageCount * pageSize <= this.config.maxBytes) break;
+      if (Math.max(0, pageCount - freePages) * pageSize <= this.config.maxBytes) break;
       const deletedEvents = db.prepare('DELETE FROM web_session_events WHERE event_id IN (SELECT event_id FROM web_session_events ORDER BY created_at ASC LIMIT 100)').run().changes;
       if (deletedEvents) continue;
       const deletedTurns = db.prepare('DELETE FROM web_session_turns WHERE turn_id IN (SELECT turn_id FROM web_session_turns ORDER BY created_at ASC LIMIT 20)').run().changes;

@@ -27,6 +27,10 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $portableVersion = '22.23.2'
 $minimumNode = [version]'22.16.0'
+$downloadTimeoutSeconds = 600
+$downloadIoTimeoutSeconds = 30
+$downloadRetryDelaySeconds = 2
+$downloadAttempts = 3
 $staging = $null
 $downloadDir = $null
 
@@ -38,12 +42,68 @@ function Assert-Child([string]$Child, [string]$Parent) {
         throw 'The installation path escaped its intended directory.'
     }
 }
+function Extended-Path([string]$Value) {
+    $native = $Value.Replace('/', '\')
+    if ($native.StartsWith('\\')) { return '\\?\UNC\' + $native.Substring(2) }
+    return '\\?\' + $native
+}
 function Remove-Temporary([string]$Target, [string]$Parent) {
     if ($Target -and (Test-Path -LiteralPath $Target)) {
         Assert-Child $Target $Parent
         if ([IO.Path]::GetFileName($Target) -notmatch '^\.install-[a-f0-9]+$') { throw 'Refusing to remove an unexpected temporary path.' }
-        Remove-Item -LiteralPath $Target -Recurse -Force
+        # PowerShell 5.1's provider cannot remove npm's nested paths reliably.
+        [IO.Directory]::Delete((Extended-Path $Target), $true)
     }
+}
+function Expand-PortableNode([string]$Archive, [string]$Destination, [string]$ExpectedRoot) {
+    $null = [Reflection.Assembly]::LoadWithPartialName('System.IO.Compression.FileSystem')
+    $zip = [IO.Compression.ZipFile]::OpenRead($Archive)
+    try {
+        # Validate the complete archive before writing. Extended Win32 paths
+        # disable normalization, so reject names that Windows would alias.
+        $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        $files = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        $expandedBytes = [long]0
+        if ($zip.Entries.Count -gt 50000) { throw 'The portable Node archive contains too many entries.' }
+        foreach ($entry in $zip.Entries) {
+            $name = $entry.FullName
+            $relative = $name.TrimEnd('/')
+            $parts = $relative.Split('/')
+            if (-not $relative -or $parts[0] -cne $ExpectedRoot -or $name -match '[\\:\x00-\x1f\x7f]' -or -not $seen.Add($relative)) {
+                throw 'The portable Node archive contains an unsafe or duplicate path.'
+            }
+            foreach ($part in $parts) {
+                if (-not $part -or $part -in @('.', '..') -or $part -match '[. ]$|[<>"|?*]' -or $part -match '^(?i:CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(?:\.|$)') {
+                    throw 'The portable Node archive contains an unsafe Windows path.'
+                }
+            }
+            $attributes = [long]$entry.ExternalAttributes -band 0xffffffffL
+            $kind = ($attributes -shr 16) -band 0xf000
+            $directory = $name.EndsWith('/')
+            if ($attributes -band 0x400 -or $kind -notin @(0, 0x4000, 0x8000) -or ($kind -eq 0x4000 -and -not $directory) -or ($kind -eq 0x8000 -and $directory) -or ($directory -and $entry.Length -ne 0)) {
+                throw 'The portable Node archive contains a link or unsupported file type.'
+            }
+            if (-not $directory) { $null = $files.Add($relative) }
+            $expandedBytes += $entry.Length
+            if ($entry.Length -gt 536870912 -or $expandedBytes -gt 1073741824) { throw 'The portable Node archive exceeds the extraction size limit.' }
+        }
+        foreach ($name in $seen) {
+            $parts = $name.Split('/')
+            for ($i = 1; $i -lt $parts.Length; $i++) {
+                if ($files.Contains(($parts[0..($i - 1)] -join '/'))) { throw 'The portable Node archive uses a file as a directory.' }
+            }
+        }
+        foreach ($entry in $zip.Entries) {
+            $target = (Extended-Path $Destination) + '\' + $entry.FullName.Replace('/', '\').TrimEnd('\')
+            if ($entry.FullName.EndsWith('/')) { $null = [IO.Directory]::CreateDirectory($target); continue }
+            $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))
+            $output = [IO.File]::Open($target, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write)
+            try {
+                $inputStream = $entry.Open()
+                try { $inputStream.CopyTo($output) } finally { $inputStream.Dispose() }
+            } finally { $output.Dispose() }
+        }
+    } finally { $zip.Dispose() }
 }
 function Check-Sha([string]$File, [string]$Manifest, [string]$Name) {
     $matchesFound = @([IO.File]::ReadAllLines($Manifest) | Where-Object { $_ -match ('^[a-fA-F0-9]{64} [ *]' + [regex]::Escape($Name) + '$') })
@@ -57,10 +117,52 @@ function Check-Sha([string]$File, [string]$Manifest, [string]$Name) {
     return $expected
 }
 function Download-Official([string]$Url, [string]$Destination) {
-    $client = [Net.WebClient]::new()
-    if ($Proxy) { $client.Proxy = [Net.WebProxy]::new($Proxy) }
-    try { $client.DownloadFile($Url, $Destination) }
-    finally { $client.Dispose() }
+    $name = [IO.Path]::GetFileName($Destination)
+    $partial = $Destination + '.part'
+    for ($attempt = 1; $attempt -le $downloadAttempts; $attempt++) {
+        Write-Host "[2/4] Downloading $name (attempt $attempt/$downloadAttempts; up to $downloadTimeoutSeconds seconds)..."
+        $request = $null
+        $response = $null
+        $inputStream = $null
+        $outputStream = $null
+        try {
+            $request = [Net.HttpWebRequest]::Create($Url)
+            $request.Timeout = $downloadIoTimeoutSeconds * 1000
+            $request.ReadWriteTimeout = $downloadIoTimeoutSeconds * 1000
+            if ($Proxy) { $request.Proxy = [Net.WebProxy]::new($Proxy) }
+            $elapsed = [Diagnostics.Stopwatch]::StartNew()
+            $response = $request.GetResponse()
+            $inputStream = $response.GetResponseStream()
+            $outputStream = [IO.File]::Open($partial, [IO.FileMode]::Create, [IO.FileAccess]::Write)
+            $buffer = [byte[]]::new(65536)
+            $received = [long]0
+            while ($true) {
+                $remainingMilliseconds = [int](($downloadTimeoutSeconds - $elapsed.Elapsed.TotalSeconds) * 1000)
+                if ($remainingMilliseconds -le 0) { throw 'The download exceeded its time limit.' }
+                if ($inputStream.CanTimeout) { $inputStream.ReadTimeout = [Math]::Min($downloadIoTimeoutSeconds * 1000, $remainingMilliseconds) }
+                $count = $inputStream.Read($buffer, 0, $buffer.Length)
+                if ($count -eq 0) { break }
+                $outputStream.Write($buffer, 0, $count)
+                $received += $count
+            }
+            if ($response.ContentLength -ge 0 -and $received -ne $response.ContentLength) { throw 'The server closed the connection before the complete file arrived.' }
+            $outputStream.Dispose(); $outputStream = $null
+            Move-Item -LiteralPath $partial -Destination $Destination -Force
+            return
+        } catch {
+            if ($attempt -eq $downloadAttempts) {
+                throw "Could not download $name after $downloadAttempts attempts. Check your network or rerun the installer with -Proxy http://127.0.0.1:PORT. You can safely rerun this installer; existing configuration is preserved. Details: $($_.Exception.Message)"
+            }
+            Write-Host "[2/4] Download interrupted or timed out. Retrying in $downloadRetryDelaySeconds seconds..."
+        } finally {
+            if ($outputStream) { $outputStream.Dispose() }
+            if ($inputStream) { $inputStream.Dispose() }
+            if ($response) { $response.Dispose() }
+            if ($request) { $request.Abort() }
+            if (Test-Path -LiteralPath $partial) { Remove-Item -LiteralPath $partial -Force }
+        }
+        Start-Sleep -Seconds $downloadRetryDelaySeconds
+    }
 }
 function Node-Compatible([string]$Executable) {
     try {
@@ -69,6 +171,30 @@ function Node-Compatible([string]$Executable) {
     } catch { return $false }
 }
 function Quote-PowerShell([string]$Value) { return "'" + $Value.Replace("'", "''") + "'" }
+
+# Node's HTTPS client does not automatically use the Windows proxy that
+# WebRequest uses for Node.js. Only pass a common anonymous proxy when every
+# possible GitHub download host uses it. Respect direct routes and bypasses.
+function Get-SetupProxy {
+    try {
+        $settings = [Net.WebRequest]::DefaultWebProxy
+        if (-not $settings) { return }
+        $origin = $null
+        foreach ($domain in @('api.github.com', 'github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com')) {
+            foreach ($item in ($env:NO_PROXY -split '[,; ]+')) {
+                $suffix = ($item -replace ':443$', '').TrimStart('*', '.')
+                if ($item -eq '*' -or ($suffix -and ($domain -eq $suffix -or $domain.EndsWith('.' + $suffix, [StringComparison]::OrdinalIgnoreCase)))) { return }
+            }
+            $target = [Uri]("https://" + $domain + '/')
+            $route = $settings.GetProxy($target)
+            if (-not $route -or $route -eq $target -or $route.Scheme -notin @('http', 'https') -or $route.UserInfo -or $route.AbsolutePath -ne '/' -or $route.Query -or $route.Fragment) { return }
+            $candidate = $route.GetLeftPart([UriPartial]::Authority)
+            if ($origin -and $candidate -ne $origin) { return }
+            $origin = $candidate
+        }
+        return $origin
+    } catch { return }
+}
 
 try {
     Write-Host 'WebCodex local installer'
@@ -143,12 +269,11 @@ try {
             Download-Official "https://nodejs.org/dist/v$portableVersion/$archiveName" $archivePath
             $archiveHash = Check-Sha $archivePath $checksumPath $archiveName
             Write-Host "[2/4] Portable Node.js checksum verified: $archiveHash"
-            $null = [Reflection.Assembly]::LoadWithPartialName('System.IO.Compression.FileSystem')
-            [IO.Compression.ZipFile]::ExtractToDirectory($archivePath, $downloadDir)
+            Expand-PortableNode $archivePath $downloadDir $archiveRoot
             $extracted = Join-Path $downloadDir $archiveRoot
             Assert-Child $extracted $downloadDir
             Assert-Child $runtime $runtimeRoot
-            Move-Item -LiteralPath $extracted -Destination $runtime
+            [IO.Directory]::Move((Extended-Path $extracted), (Extended-Path $runtime))
             Remove-Temporary $downloadDir $runtimeRoot
             $downloadDir = $null
         }
@@ -182,20 +307,35 @@ try {
     }
 
     $launcher = Join-Path $InstallDir 'webcodex.ps1'
+    $commandLauncher = Join-Path $InstallDir 'start-webcodex.cmd'
+    Write-Host "[4/4] Preparing workspace and configuration: $Workspace"
+    Write-Host 'Existing configuration will be preserved. No system PATH or service settings are changed.'
+    $setupArguments = @($cli, 'setup', '--workspace', $Workspace, '--config', $config, '--no-panel')
+    $setupProxy = $Proxy
+    if (-not $setupProxy -and -not (Test-Path -LiteralPath $config)) {
+        $setupProxy = Get-SetupProxy
+        if ($setupProxy) { Write-Host '[4/4] Using the Windows system proxy for GitHub tool downloads.' }
+    }
+    if ($setupProxy) { $setupArguments += @('--proxy', $setupProxy) }
+    # A launcher only knows the saved config. Do not expose one while initial
+    # setup can still fail and require the original workspace and proxy options.
+    & $nodeExe @setupArguments
+    if ($LASTEXITCODE -ne 0) { throw "WebCodex setup failed (exit $LASTEXITCODE). Launchers are unchanged. Rerun install.cmd with the same options to retry." }
     $launcherBody = "`$ErrorActionPreference = 'Stop'"
     $launcherBody += "`n`$env:PATH = " + (Quote-PowerShell ((Split-Path -Parent $nodeExe) + ';')) + " + `$env:PATH`n"
     $launcherBody += "if (`$args.Count -eq 0) { `$args = @('setup') }`n"
     $launcherBody += '& ' + (Quote-PowerShell $nodeExe) + ' ' + (Quote-PowerShell $cli) + ' @args --config ' + (Quote-PowerShell $config) + "`nexit `$LASTEXITCODE`n"
     [IO.File]::WriteAllText($launcher, $launcherBody, [Text.UTF8Encoding]::new($true))
-    [IO.File]::WriteAllText((Join-Path $InstallDir 'start-webcodex.cmd'), "@echo off`r`npowershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File `"%~dp0webcodex.ps1`" %*`r`n", [Text.Encoding]::ASCII)
-    Write-Host "[4/4] Preparing workspace and configuration: $Workspace"
-    Write-Host 'Existing configuration will be preserved. No system PATH or service settings are changed.'
-    Write-Host ('Start the management page later: & ' + (Quote-PowerShell (Join-Path $InstallDir 'start-webcodex.cmd')))
-    $setupArguments = @($cli, 'setup', '--workspace', $Workspace, '--config', $config)
-    if ($NoPanel) { $setupArguments += '--no-panel' }
-    if ($Proxy) { $setupArguments += @('--proxy', $Proxy) }
-    & $nodeExe @setupArguments
-    if ($LASTEXITCODE -ne 0) { throw "WebCodex setup failed (exit $LASTEXITCODE). The installed files are retained for retry." }
+    $commandLauncherBody = "@echo off`r`nsetlocal`r`npowershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File `"%~dp0webcodex.ps1`" %*`r`n"
+    $commandLauncherBody += "set `"WEBCODEX_LAUNCH_EXIT=%ERRORLEVEL%`"`r`n"
+    $commandLauncherBody += "if not `"%WEBCODEX_LAUNCH_EXIT%`"==`"0`" if not `"%WEBCODEX_LAUNCH_NO_PAUSE%`"==`"1`" pause`r`n"
+    $commandLauncherBody += "exit /b %WEBCODEX_LAUNCH_EXIT%`r`n"
+    [IO.File]::WriteAllText($commandLauncher, $commandLauncherBody, [Text.Encoding]::ASCII)
+    Write-Host ('Start the management page later: & ' + (Quote-PowerShell $commandLauncher))
+    if (-not $NoPanel) {
+        & $nodeExe $cli setup --config $config
+        if ($LASTEXITCODE -ne 0) { throw "WebCodex is installed but the dashboard exited with code $LASTEXITCODE. Run start-webcodex.cmd to reopen it." }
+    }
     exit 0
 } catch {
     Write-Host ('Installation failed: ' + $_.Exception.Message) -ForegroundColor Red

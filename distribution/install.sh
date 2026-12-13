@@ -2,6 +2,10 @@
 set -eu
 
 PORTABLE_VERSION=22.23.2
+DOWNLOAD_MAX_SECONDS=600
+DOWNLOAD_CONNECT_SECONDS=20
+DOWNLOAD_IDLE_SECONDS=30
+DOWNLOAD_RETRY_DELAY_SECONDS=2
 SCRIPT_DIR=$(CDPATH= cd -P -- "$(dirname -- "$0")" && pwd)
 install_dir=''
 workspace=''
@@ -54,6 +58,27 @@ cleanup() {
 trap cleanup 0
 trap 'exit 130' INT
 trap 'exit 143' HUP TERM
+download_official() {
+  download_url=$1
+  download_destination=$2
+  download_name=$(basename -- "$download_destination")
+  download_attempt=1
+  while [ "$download_attempt" -le 3 ]; do
+    printf '[2/4] Downloading %s (attempt %s/3; up to %s seconds)...\n' "$download_name" "$download_attempt" "$DOWNLOAD_MAX_SECONDS"
+    if curl --fail --location --proto '=https' --tlsv1.2 \
+      --connect-timeout "$DOWNLOAD_CONNECT_SECONDS" --max-time "$DOWNLOAD_MAX_SECONDS" \
+      --speed-time "$DOWNLOAD_IDLE_SECONDS" --speed-limit 1024 \
+      --output "$download_destination.part" "$download_url"; then
+      mv -f -- "$download_destination.part" "$download_destination"
+      return
+    fi
+    rm -f -- "$download_destination.part"
+    [ "$download_attempt" -lt 3 ] || fail "Could not download $download_name after 3 attempts. Check your network or rerun the installer with --proxy http://127.0.0.1:PORT. You can safely rerun this installer; existing configuration is preserved."
+    printf '[2/4] Download interrupted or timed out. Retrying in %s seconds...\n' "$DOWNLOAD_RETRY_DELAY_SECONDS"
+    sleep "$DOWNLOAD_RETRY_DELAY_SECONDS"
+    download_attempt=$((download_attempt + 1))
+  done
+}
 node_compatible() {
   "$1" -e 'const v=process.versions.node.split(".").map(Number);process.exit(v[0]>22||(v[0]===22&&v[1]>=16)?0:1)' >/dev/null 2>&1
 }
@@ -98,6 +123,11 @@ npm_exe=$(command -v npm || true)
 if [ -z "$node_exe" ] || [ -z "$npm_exe" ] || ! node_compatible "$node_exe"; then
   case $(uname -s) in Linux) system=linux ;; Darwin) system=darwin ;; *) fail 'This installer supports Linux and macOS; on Windows use install.cmd.' ;; esac
   case $(uname -m) in x86_64|amd64) architecture=x64 ;; aarch64|arm64) architecture=arm64 ;; *) fail 'This installer supports x64 and ARM64.' ;; esac
+  if [ "$system" = linux ]; then
+    libc_version=$(getconf GNU_LIBC_VERSION 2>/dev/null || true)
+    printf '%s\n' "$libc_version" | awk '$1 == "glibc" && $2 ~ /^[0-9]+\.[0-9]+(\.[0-9]+)?$/ { split($2, version, "."); if (version[1] > 2 || (version[1] == 2 && version[2] >= 28)) compatible=1 } END { exit !compatible }' ||
+      fail "Official portable Node.js 22 requires Linux with glibc 2.28 or newer; detected: ${libc_version:-unknown or non-glibc libc}. Install a compatible Node.js 22.16+ and npm yourself, or use a newer glibc-based Linux distribution, then rerun this installer."
+  fi
   archive_root=node-v$PORTABLE_VERSION-$system-$architecture
   runtime=$install_dir/runtime/$archive_root
   if [ ! -e "$runtime" ]; then
@@ -107,8 +137,8 @@ if [ -z "$node_exe" ] || [ -z "$npm_exe" ] || ! node_compatible "$node_exe"; the
     mkdir -p -- "$install_dir/runtime"
     download_dir=$(mktemp -d "$install_dir/runtime/.install-XXXXXXXX")
     archive_name=$archive_root.tar.gz
-    curl --fail --location --proto '=https' --tlsv1.2 --output "$download_dir/SHASUMS256.txt" "https://nodejs.org/dist/v$PORTABLE_VERSION/SHASUMS256.txt"
-    curl --fail --location --proto '=https' --tlsv1.2 --output "$download_dir/$archive_name" "https://nodejs.org/dist/v$PORTABLE_VERSION/$archive_name"
+    download_official "https://nodejs.org/dist/v$PORTABLE_VERSION/SHASUMS256.txt" "$download_dir/SHASUMS256.txt"
+    download_official "https://nodejs.org/dist/v$PORTABLE_VERSION/$archive_name" "$download_dir/$archive_name"
     archive_hash=$(verify_sha "$download_dir/$archive_name" "$download_dir/SHASUMS256.txt" "$archive_name")
     printf '[2/4] Portable Node.js checksum verified: %s\n' "$archive_hash"
     tar -xzf "$download_dir/$archive_name" -C "$download_dir"
@@ -142,6 +172,12 @@ else
 fi
 
 launcher=$install_dir/webcodex
+printf '[4/4] Preparing workspace and configuration: %s\n' "$workspace"
+printf '%s\n' 'Existing configuration will be preserved. No system PATH or service settings are changed.'
+set -- "$cli" setup --workspace "$workspace" --config "$config" --no-panel
+if [ -n "$proxy" ]; then set -- "$@" --proxy "$proxy"; fi
+# Publish a launcher only after the requested workspace is in a valid config.
+"$node_exe" "$@" || fail 'WebCodex setup failed. Launchers are unchanged. Rerun sh install.sh with the same options to retry.'
 {
   printf '%s\n' '#!/bin/sh' 'set -eu'
   printf 'PATH='; quote_sh "$(dirname -- "$node_exe"):"; printf '$PATH\nexport PATH\n'
@@ -150,10 +186,7 @@ launcher=$install_dir/webcodex
 } > "$launcher.new.$$"
 chmod 700 "$launcher.new.$$"
 mv -f -- "$launcher.new.$$" "$launcher"
-printf '[4/4] Preparing workspace and configuration: %s\n' "$workspace"
-printf '%s\n' 'Existing configuration will be preserved. No system PATH or service settings are changed.'
 printf 'Start the management page later: '; quote_sh "$launcher"; printf '\n'
-set -- "$cli" setup --workspace "$workspace" --config "$config"
-if [ "$no_panel" -eq 1 ]; then set -- "$@" --no-panel; fi
-if [ -n "$proxy" ]; then set -- "$@" --proxy "$proxy"; fi
-"$node_exe" "$@"
+if [ "$no_panel" -eq 0 ]; then
+  "$node_exe" "$cli" setup --config "$config" || fail 'WebCodex is installed. Run the launcher above to reopen the dashboard.'
+fi

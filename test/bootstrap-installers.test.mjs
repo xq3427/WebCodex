@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { spawnSync } from 'node:child_process';
-import { cp, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
+import { spawn, spawnSync } from 'node:child_process';
+import { chmod, cp, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
+import http from 'node:http';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -19,6 +20,50 @@ function run(executable, args, options = {}) {
   return result;
 }
 
+function runAsync(executable, args, options = {}) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(executable, args, { windowsHide: true, ...options });
+    let stdout = '';
+    let stderr = '';
+    const deadline = setTimeout(() => { child.kill(); reject(new Error('Installer exceeded the test deadline.')); }, 30_000);
+    child.stdout.setEncoding('utf8').on('data', chunk => { stdout += chunk; });
+    child.stderr.setEncoding('utf8').on('data', chunk => { stderr += chunk; });
+    child.once('error', error => { clearTimeout(deadline); reject(error); });
+    child.once('exit', status => { clearTimeout(deadline); resolve({ status, stdout, stderr }); });
+  });
+}
+
+async function downloadFixture(t, handleRequest) {
+  const f = await fixture(t);
+  const server = http.createServer(handleRequest);
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const localOrigin = `http://127.0.0.1:${server.address().port}`;
+  const installer = path.join(f.bundle, script);
+  let text = await readFile(installer, 'utf8');
+  // Only the fixture copy uses HTTP, short deadlines and an unavailable system
+  // Node. The shipped installer always uses the official HTTPS source.
+  if (windows) {
+    text = text.replace(/    \$nodeCommand = Get-Command[^\n]+/, '    $nodeCommand = $null');
+    text = text.replace('$downloadTimeoutSeconds = 600', '$downloadTimeoutSeconds = 1')
+      .replace('$downloadIoTimeoutSeconds = 30', '$downloadIoTimeoutSeconds = 1')
+      .replace('$downloadRetryDelaySeconds = 2', '$downloadRetryDelaySeconds = 0');
+  } else {
+    text = text.replace('node_exe=$(command -v node || true)', "node_exe=''")
+      .replace('DOWNLOAD_MAX_SECONDS=600', 'DOWNLOAD_MAX_SECONDS=1')
+      .replace('DOWNLOAD_CONNECT_SECONDS=20', 'DOWNLOAD_CONNECT_SECONDS=1')
+      .replace('DOWNLOAD_IDLE_SECONDS=30', 'DOWNLOAD_IDLE_SECONDS=1')
+      .replace('DOWNLOAD_RETRY_DELAY_SECONDS=2', 'DOWNLOAD_RETRY_DELAY_SECONDS=0')
+      .replace("--proto '=https'", "--proto '=http,https'");
+  }
+  text = text.replaceAll('https://nodejs.org', localOrigin);
+  await writeFile(installer, text);
+  f.invokeAsync = () => runAsync(shell, windows
+    ? ['-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', installer, '-InstallDir', f.installDir, '-NoPanel']
+    : [installer, '--install-dir', f.installDir, '--no-panel'], { cwd: f.temporary, env: { ...f.env, NO_PROXY: '127.0.0.1', no_proxy: '127.0.0.1' } });
+  return f;
+}
+
 async function fixture(t, version = '0.0.0-install-test.1', withCli = true) {
   const temporary = await realpath(await mkdtemp(path.join(os.tmpdir(), 'webcodex-installer-')));
   t.after(() => rm(temporary, { recursive: true, force: true }));
@@ -30,6 +75,12 @@ async function fixture(t, version = '0.0.0-install-test.1', withCli = true) {
   await mkdir(path.join(packageRoot, 'dist', 'src'), { recursive: true });
   await mkdir(bundle);
   await cp(path.join(root, 'distribution'), bundle, { recursive: true });
+  // Installer fixtures run independently of the host account's proxy settings.
+  if (windows) {
+    const scriptPath = path.join(bundle, 'install.ps1');
+    const installer = await readFile(scriptPath, 'utf8');
+    await writeFile(scriptPath, installer.replace('$settings = [Net.WebRequest]::DefaultWebProxy', '$settings = $null'));
+  }
   await writeFile(path.join(packageRoot, 'package.json'), JSON.stringify({
     name: 'webcodex-mcp', version, type: 'module', bin: { 'webcodex-mcp': 'dist/src/cli.js' },
     scripts: { postinstall: 'node -e "require(\'fs\').writeFileSync(process.env.TEST_INSTALL_SCRIPT_MARKER,\'unexpected\')"' },
@@ -40,6 +91,11 @@ import path from 'node:path';
 const args=process.argv.slice(2);
 const config=args[args.indexOf('--config')+1];
 if(!config)process.exit(9);
+if(process.env.TEST_SETUP_TRACE)fs.appendFileSync(process.env.TEST_SETUP_TRACE,JSON.stringify(args)+'\\n');
+if(args[0]==='setup'&&process.env.TEST_FAIL_SETUP_VERSION==='${version}'){
+  console.error('Synthetic setup failed');
+  process.exit(23);
+}
 if(args[0]==='setup'&&!fs.existsSync(config))fs.writeFileSync(config,'synthetic_config = true\\n');
 fs.writeFileSync(path.join(path.dirname(config),'last-call.json'),JSON.stringify(args));
 console.log('Synthetic installer CLI completed');
@@ -54,9 +110,9 @@ console.log('Synthetic installer CLI completed');
   assert.equal(JSON.parse(packed.stdout)[0].filename, archiveName);
   const hash = createHash('sha256').update(await readFile(archive)).digest('hex');
   await writeFile(path.join(bundle, 'SHA256SUMS'), `${hash}  ${archiveName}\n`);
-  const invoke = (target = installDir, { defaultWorkspace = false, extraArgs = [] } = {}) => run(shell, windows
-    ? ['-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(bundle, script), '-InstallDir', target, ...(defaultWorkspace ? [] : ['-Workspace', workspace]), '-NoPanel', ...extraArgs]
-    : [path.join(bundle, script), '--install-dir', target, ...(defaultWorkspace ? [] : ['--workspace', workspace]), '--no-panel', ...extraArgs], { cwd: temporary, env });
+  const invoke = (target = installDir, { defaultWorkspace = false, extraArgs = [], noPanel = true } = {}) => run(shell, windows
+    ? ['-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(bundle, script), '-InstallDir', target, ...(defaultWorkspace ? [] : ['-Workspace', workspace]), ...(noPanel ? ['-NoPanel'] : []), ...extraArgs]
+    : [path.join(bundle, script), '--install-dir', target, ...(defaultWorkspace ? [] : ['--workspace', workspace]), ...(noPanel ? ['--no-panel'] : []), ...extraArgs], { cwd: temporary, env });
   return { temporary, bundle, source, installDir, workspace, archive, version, env, invoke };
 }
 
@@ -112,6 +168,143 @@ test('a modified setup archive fails its checksum before creating installation f
   await assert.rejects(stat(f.installDir), { code: 'ENOENT' });
 });
 
+test('portable Node download retries an interrupted connection and still enforces its checksum', { timeout: 45_000 }, async t => {
+  let manifests = 0;
+  let archives = 0;
+  let archiveName;
+  const f = await downloadFixture(t, (request, response) => {
+    if (request.url.endsWith('/SHASUMS256.txt')) {
+      manifests++;
+      if (manifests === 1) {
+        response.writeHead(200, { 'Content-Length': 500, Connection: 'close' });
+        response.end('incomplete');
+      } else {
+        const system = windows ? 'win' : process.platform === 'darwin' ? 'darwin' : 'linux';
+        archiveName = `node-v22.23.2-${system}-${process.arch}.${windows ? 'zip' : 'tar.gz'}`;
+        response.end(`${createHash('sha256').update('expected official archive bytes').digest('hex')}  ${archiveName}\n`);
+      }
+    } else {
+      archives++;
+      response.end('tampered archive');
+    }
+  });
+  const result = await f.invokeAsync();
+  assert.notEqual(result.status, 0);
+  assert.equal(manifests, 2, result.stdout + result.stderr);
+  assert.equal(archives, 1, result.stdout + result.stderr);
+  assert.match(result.stdout + result.stderr, /SHA-256 verification failed/);
+  assert.match(result.stdout + result.stderr, /attempt 2\/3/);
+  assert.deepEqual(await readdir(path.join(f.installDir, 'runtime')), []);
+  await assert.rejects(stat(path.join(f.installDir, 'app')), { code: 'ENOENT' });
+});
+
+test('portable Node download stops a stalled response, limits retries and removes partial files', { timeout: 45_000 }, async t => {
+  let requests = 0;
+  const f = await downloadFixture(t, (_request, response) => {
+    requests++;
+    response.writeHead(200, { 'Content-Length': 500 });
+    response.write('partial');
+    // Keep the connection open with an unfinished body until the installer
+    // itself times out. Server teardown closes any remaining test sockets.
+  });
+  const started = Date.now();
+  const result = await f.invokeAsync();
+  assert.notEqual(result.status, 0);
+  assert.equal(requests, 3, result.stdout + result.stderr);
+  assert.ok(Date.now() - started < 15_000, 'A stalled download must fail within the configured bounded attempts.');
+  assert.match(result.stdout + result.stderr, /after 3 attempts/);
+  assert.match(result.stdout + result.stderr, /safely rerun this installer/);
+  assert.match(result.stdout + result.stderr, /[Pp]roxy/);
+  assert.deepEqual(await readdir(path.join(f.installDir, 'runtime')), []);
+  await assert.rejects(stat(path.join(f.installDir, 'app')), { code: 'ENOENT' });
+});
+
+async function extractPortableFixture(f, entries, expectedRoot = 'node-v22.23.2-win-x64') {
+  const installer = await readFile(path.join(root, 'distribution/install.ps1'), 'utf8');
+  const mainOffset = installer.search(/\r?\ntry \{\r?\n    Write-Host/);
+  assert.ok(mainOffset > 0, 'Installer functions must be available for the extraction harness.');
+  const declarations = installer.slice(0, mainOffset);
+  const helper = path.join(f.temporary, 'extract-runtime.ps1');
+  const quote = value => "'" + value.replaceAll("'", "''") + "'";
+  const destination = path.join(f.installDir, 'runtime', '.install-0123456789abcdef0123456789abcdef');
+  const archive = path.join(f.temporary, 'runtime.zip');
+  const statements = entries.map(entry => {
+    const attributes = entry.attributes === undefined ? '' : '$entry.ExternalAttributes = ' + entry.attributes + ';';
+    return '$entry = $zip.CreateEntry(' + quote(entry.name) + '); ' + attributes + ' $stream = $entry.Open(); $stream.WriteByte(65); $stream.Dispose();';
+  }).join('\n');
+  await writeFile(helper, '\uFEFF' + declarations + [
+    '', '$null = [IO.Directory]::CreateDirectory(' + quote(destination) + ')',
+    "$null = [Reflection.Assembly]::LoadWithPartialName('System.IO.Compression.FileSystem')",
+    "$null = [Reflection.Assembly]::LoadWithPartialName('System.IO.Compression')",
+    '$zip = [IO.Compression.ZipFile]::Open(' + quote(archive) + ', [IO.Compression.ZipArchiveMode]::Create)',
+    'try { ' + statements + ' } finally { $zip.Dispose() }',
+    'Expand-PortableNode ' + quote(archive) + ' ' + quote(destination) + ' ' + quote(expectedRoot),
+    "Write-Output 'EXTRACTION_COMPLETE'", '',
+  ].join('\n'));
+  return { result: run(shell, ['-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', helper]), destination, declarations, quote };
+}
+
+test('Windows portable runtime extraction preserves and cleans nested files beyond MAX_PATH', { skip: !windows }, async t => {
+  const f = await fixture(t);
+  const name = 'node-v22.23.2-win-x64/' + 'nested-package/'.repeat(15) + 'marker.txt';
+  const { result, destination, declarations, quote } = await extractPortableFixture(f, [{ name }]);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const target = path.join(destination, ...name.split('/'));
+  assert.ok(target.length > 260);
+  assert.equal(await readFile(target, 'utf8'), 'A');
+  const cleanup = path.join(f.temporary, 'cleanup-runtime.ps1');
+  await writeFile(cleanup, '\uFEFF' + declarations + '\nRemove-Temporary ' + quote(destination) + ' ' + quote(path.dirname(destination)) + '\n');
+  const removed = run(shell, ['-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', cleanup]);
+  assert.equal(removed.status, 0, removed.stdout + removed.stderr);
+  await assert.rejects(stat(destination), { code: 'ENOENT' });
+});
+
+test('Windows portable runtime extraction rejects traversal, path aliases and links before writing', { skip: !windows }, async t => {
+  const f = await fixture(t);
+  const rootName = 'node-v22.23.2-win-x64';
+  const unsafe = [
+    { name: rootName + '/../escaped.txt' },
+    { name: '/absolute.txt' },
+    { name: rootName + '/C:/drive.txt' },
+    { name: rootName + '/name. /file.txt' },
+    { name: rootName + '/NUL.txt' },
+    { name: rootName + '/link', attributes: 0xa1ff0000 | 0 },
+    { name: rootName + '/reparse', attributes: 0x400 },
+  ];
+  for (const [index, entry] of unsafe.entries()) {
+    const sample = { ...f, temporary: path.join(f.temporary, String(index)), installDir: path.join(f.temporary, String(index), 'installed') };
+    await mkdir(sample.temporary);
+    const { result, destination } = await extractPortableFixture(sample, [{ name: rootName + '/safe.txt' }, entry]);
+    assert.notEqual(result.status, 0, entry.name + '\n' + result.stdout + result.stderr);
+    assert.match(result.stdout + result.stderr, /portable Node archive contains/);
+    assert.deepEqual(await readdir(destination), []);
+  }
+});
+
+test('Linux rejects an incompatible glibc before downloading portable Node but reuses a compatible system Node', { skip: process.platform !== 'linux', timeout: 180_000 }, async t => {
+  const f = await fixture(t);
+  const wrappers = path.join(f.temporary, 'platform wrappers');
+  await mkdir(wrappers);
+  const getconf = path.join(wrappers, 'getconf');
+  const node = path.join(wrappers, 'node');
+  await writeFile(getconf, '#!/bin/sh\nprintf \'%s\\n\' \'glibc 2.17\'\n');
+  await writeFile(node, '#!/bin/sh\nexit 1\n');
+  await chmod(getconf, 0o755);
+  await chmod(node, 0o755);
+  f.env.PATH = wrappers + path.delimiter + f.env.PATH;
+  const incompatible = f.invoke();
+  assert.notEqual(incompatible.status, 0);
+  assert.match(incompatible.stdout + incompatible.stderr, /requires Linux with glibc 2\.28 or newer; detected: glibc 2\.17/);
+  assert.doesNotMatch(incompatible.stdout + incompatible.stderr, /Downloading official portable Node/);
+  await assert.rejects(stat(path.join(f.installDir, 'runtime')), { code: 'ENOENT' });
+  await assert.rejects(stat(path.join(f.installDir, 'app')), { code: 'ENOENT' });
+  await rm(node);
+  const systemRuntime = f.invoke();
+  assert.equal(systemRuntime.status, 0, systemRuntime.stdout + systemRuntime.stderr);
+  assert.match(systemRuntime.stdout, /Using Node.js/);
+  await assert.rejects(stat(path.join(f.installDir, 'runtime')), { code: 'ENOENT' });
+});
+
 test('an incomplete package fails and its temporary application staging directory is cleaned', { timeout: 180_000 }, async t => {
   const f = await fixture(t, '0.0.0-install-test.2', false);
   const result = f.invoke();
@@ -129,6 +322,31 @@ test('default workspace is separate from application and proxy is forwarded to s
     'setup', '--workspace', path.join(f.installDir, 'workspace'), '--config', path.join(f.installDir, 'config.toml'), '--no-panel', '--proxy', 'http://127.0.0.1:9',
   ]);
   assert.equal((await stat(path.join(f.installDir, 'workspace'))).isDirectory(), true);
+});
+
+test('fresh Windows setup uses a common Windows proxy only for downloads and respects bypasses', { skip: !windows, timeout: 180_000 }, async t => {
+  const f = await fixture(t);
+  const source = await readFile(path.join(root, 'distribution/install.ps1'), 'utf8');
+  const proxy = 'http://127.0.0.1:12345';
+  const installer = path.join(f.bundle, 'install.ps1');
+  const route = async (proxyExpression, directory, extraArgs = []) => {
+    const target = path.join(f.temporary, directory);
+    await writeFile(installer, source.replace('$settings = [Net.WebRequest]::DefaultWebProxy', '$settings = ' + proxyExpression));
+    const result = f.invoke(target, { extraArgs });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.doesNotMatch(result.stdout + result.stderr, /12345|proxy-secret/);
+    assert.ok(!(await readFile(path.join(target, 'webcodex.ps1'), 'utf8')).includes(proxy));
+    const args = JSON.parse(await readFile(path.join(target, 'last-call.json'), 'utf8'));
+    return args.includes('--proxy') ? args[args.indexOf('--proxy') + 1] : undefined;
+  };
+  const common = "[Net.WebProxy]::new('" + proxy + "')";
+  f.env.NO_PROXY = 'localhost,127.0.0.1';
+  assert.equal(await route(common, 'common'), proxy);
+  assert.equal(await route(common, 'explicit', ['-Proxy', 'http://127.0.0.1:9']), 'http://127.0.0.1:9');
+  assert.equal(await route("[Net.WebProxy]::new('http://u:proxy-secret@127.0.0.1:12345')", 'protected'), undefined);
+  assert.equal(await route("[Net.WebProxy]::new('" + proxy + "', $false, [string[]]@('^https://api[.]github[.]com'))", 'mixed'), undefined);
+  f.env.NO_PROXY = 'localhost, .github.com';
+  assert.equal(await route(common, 'bypassed'), undefined);
 });
 
 test('installing a new release preserves the old version and existing private configuration', { timeout: 180_000 }, async t => {
@@ -150,6 +368,77 @@ test('installing a new release preserves the old version and existing private co
   assert.match(await readFile(path.join(f.installDir, windows ? 'webcodex.ps1' : 'webcodex'), 'utf8'), /0\.0\.0-install-test\.4/);
 });
 
+test('an interrupted first setup publishes no launcher and a retry keeps the requested workspace and proxy', { timeout: 180_000 }, async t => {
+  const f = await fixture(t);
+  const trace = path.join(f.temporary, 'attempts.jsonl');
+  const config = path.join(f.installDir, 'config.toml');
+  const proxy = 'http://127.0.0.1:9';
+  const extraArgs = [windows ? '-Proxy' : '--proxy', proxy];
+  const launchers = windows ? ['webcodex.ps1', 'start-webcodex.cmd'] : ['webcodex'];
+  f.env.TEST_SETUP_TRACE = trace;
+  f.env.TEST_FAIL_SETUP_VERSION = f.version;
+  for (const noPanel of [false, true]) {
+    const failed = f.invoke(f.installDir, { noPanel, extraArgs });
+    assert.notEqual(failed.status, 0);
+    assert.match(failed.stdout + failed.stderr, /Synthetic setup failed/);
+    for (const name of launchers) await assert.rejects(stat(path.join(f.installDir, name)), { code: 'ENOENT' });
+    await assert.rejects(stat(config), { code: 'ENOENT' });
+    assert.doesNotMatch(failed.stdout, /Start the management page later/);
+  }
+  delete f.env.TEST_FAIL_SETUP_VERSION;
+  const retry = f.invoke(f.installDir, { noPanel: false, extraArgs });
+  assert.equal(retry.status, 0, retry.stdout + retry.stderr);
+  const prepare = ['setup', '--workspace', f.workspace, '--config', config, '--no-panel', '--proxy', proxy];
+  assert.deepEqual((await readFile(trace, 'utf8')).trim().split('\n').map(line => JSON.parse(line)),
+    [prepare, prepare, prepare, ['setup', '--config', config]]);
+  for (const name of launchers) assert.ok(!(await readFile(path.join(f.installDir, name), 'utf8')).includes(proxy));
+});
+
+test('a failed setup leaves previous launchers usable and a retry switches only after setup succeeds', { timeout: 180_000 }, async t => {
+  const f = await fixture(t, '0.0.0-install-test.5');
+  const trace = path.join(f.temporary, 'setup-calls.jsonl');
+  f.env.TEST_SETUP_TRACE = trace;
+  const initial = f.invoke(f.installDir, { noPanel: false });
+  assert.equal(initial.status, 0, initial.stdout + initial.stderr);
+  const config = path.join(f.installDir, 'config.toml');
+  const calls = async () => (await readFile(trace, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
+  assert.deepEqual(await calls(), [
+    ['setup', '--workspace', f.workspace, '--config', config, '--no-panel'],
+    ['setup', '--config', config],
+  ], 'Prepare the configuration once, then open the dashboard with the saved configuration.');
+  const launchers = (windows ? ['webcodex.ps1', 'start-webcodex.cmd'] : ['webcodex']).map(name => path.join(f.installDir, name));
+  const readLaunchers = () => Promise.all(launchers.map(file => readFile(file)));
+  const original = await readLaunchers();
+  const next = await fixture(t, '0.0.0-install-test.6');
+  next.env.TEST_SETUP_TRACE = trace;
+  next.env.TEST_FAIL_SETUP_VERSION = next.version;
+  const selected = path.join(f.installDir, 'other.toml');
+  await writeFile(selected, 'existing = true\n');
+  const extraArgs = [windows ? '-Config' : '--config', selected];
+  for (const noPanel of [true, false]) {
+    const failed = next.invoke(f.installDir, { noPanel, extraArgs });
+    assert.notEqual(failed.status, 0);
+    assert.match(failed.stdout + failed.stderr, /Synthetic setup failed/);
+    assert.deepEqual(await readLaunchers(), original);
+  }
+  assert.equal(await readFile(selected, 'utf8'), 'existing = true\n');
+  const launch = windows
+    ? run(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', '""' + launchers[1] + '""'], { env: next.env, windowsVerbatimArguments: true })
+    : run(launchers[0], [], { env: next.env });
+  assert.equal(launch.status, 0, launch.stdout + launch.stderr);
+  assert.deepEqual((await calls()).at(-1), ['setup', '--config', config]);
+
+  delete next.env.TEST_FAIL_SETUP_VERSION;
+  await writeFile(trace, '');
+  const retry = next.invoke(f.installDir, { noPanel: false, extraArgs });
+  assert.equal(retry.status, 0, retry.stdout + retry.stderr);
+  assert.deepEqual(await calls(), [
+    ['setup', '--workspace', next.workspace, '--config', selected, '--no-panel'],
+    ['setup', '--config', selected],
+  ]);
+  assert.ok((await readFile(launchers[0], 'utf8')).includes(next.version));
+});
+
 test('Windows double-click entry point forwards quoted paths and returns installation failure', { skip: !windows, timeout: 180_000 }, async t => {
   const f = await fixture(t);
   const command = `""${path.join(f.bundle, 'install.cmd')}" -InstallDir "${f.installDir}" -Workspace "${f.workspace}" -NoPanel"`;
@@ -161,6 +450,30 @@ test('Windows double-click entry point forwards quoted paths and returns install
   const failure = invoke();
   assert.notEqual(failure.status, 0);
   assert.match(failure.stdout + failure.stderr, /SHA-256 verification failed/);
+});
+
+test('Windows installed launcher preserves failures and pauses only for an interactive error', { skip: !windows, timeout: 180_000 }, async t => {
+  const f = await fixture(t);
+  const installed = f.invoke();
+  assert.equal(installed.status, 0, installed.stdout + installed.stderr);
+  const cli = path.join(f.installDir, 'app', f.version, 'node_modules/webcodex-mcp/dist/src/cli.js');
+  await writeFile(cli, "console.log('Launcher diagnostic retained'); process.exit(process.argv[2] === 'fail' ? 37 : 0);\n");
+  const launch = (argument, skipPause) => run(process.env.ComSpec || 'cmd.exe', [
+    '/d', '/s', '/c', `""${path.join(f.installDir, 'start-webcodex.cmd')}" ${argument}"`,
+  ], { env: { ...f.env, WEBCODEX_LAUNCH_NO_PAUSE: skipPause ? '1' : '0' }, input: '\r\n', windowsVerbatimArguments: true });
+  const interactiveFailure = launch('fail', false);
+  const automatedFailure = launch('fail', true);
+  assert.equal(interactiveFailure.status, 37, interactiveFailure.stdout + interactiveFailure.stderr);
+  assert.equal(automatedFailure.status, 37, automatedFailure.stdout + automatedFailure.stderr);
+  assert.match(interactiveFailure.stdout, /Launcher diagnostic retained/);
+  // PAUSE adds a localized prompt. Compare output rather than hard-code the
+  // language configured on the Windows machine running this regression.
+  assert.ok(interactiveFailure.stdout.length > automatedFailure.stdout.length, 'An interactive failure must retain its window with PAUSE.');
+  const interactiveSuccess = launch('success', false);
+  const automatedSuccess = launch('success', true);
+  assert.equal(interactiveSuccess.status, 0, interactiveSuccess.stdout + interactiveSuccess.stderr);
+  assert.equal(automatedSuccess.status, 0, automatedSuccess.stdout + automatedSuccess.stderr);
+  assert.equal(interactiveSuccess.stdout, automatedSuccess.stdout, 'A successful command must not pause.');
 });
 
 test('an existing JSON configuration is preserved and selected by setup and the launcher', { timeout: 180_000 }, async t => {

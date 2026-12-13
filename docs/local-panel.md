@@ -1,4 +1,4 @@
-# WebCodex 本地控制中心（0.16.0-preview.18）
+# WebCodex 本地控制中心（0.16.0-preview.19）
 
 保存并重启只会重启 MCP/Tunnel 子进程，控制面板监听器和当前带凭据的链接保持不变。面板请求必须来自 `127.0.0.1` 或 `localhost`；通过 SSH 转发时 Host/Origin 可使用不同的本机转发端口，但不能改成局域网或公网地址。启动器会在终端记录面板发起的 start/stop/restart 操作。
 

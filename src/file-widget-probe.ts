@@ -29,7 +29,7 @@ export function registerFileWidgetProbe(server: McpServer, app: App) {
   const localFields = {
     workspace_id: z.string().min(1).max(64).describe('Authorized workspace_id from workspace_list.'),
     path: z.string().min(1).max(2048).describe('Path relative to the selected authorized workspace.'),
-    expected_device_id: z.string().uuid().describe('Intended device_id from system_status; required for local file bytes.'),
+    expected_device_id: z.guid().describe('Intended device_id from system_status; required for local file bytes.'),
   };
   const localSchema = z.object(localFields).strict();
   for (const toolName of ['fs_open_file', 'file_widget_probe'] as const) {
@@ -154,7 +154,7 @@ export function registerFileWidgetProbe(server: McpServer, app: App) {
   }
   const deliveryInput = {
     ticket_id: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
-    expected_device_id: z.string().uuid(),
+    expected_device_id: z.guid(),
   };
   for (const name of ['file_widget_read', 'file_widget_release'] as const) {
     const read = name === 'file_widget_read';

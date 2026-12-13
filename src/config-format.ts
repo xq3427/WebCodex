@@ -23,6 +23,16 @@ export function assertSafeConfigObject(value: unknown): void {
   }
 }
 
+// JSON and TOML expose the same object shape to callers. Newer TOML parsers
+// return null-prototype tables; normalize only after rejecting reserved keys.
+function configTables(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(configTables);
+  if (object(value) && (Object.getPrototypeOf(value) === null || Object.getPrototypeOf(value) === Object.prototype)) {
+    return Object.fromEntries(Object.entries(value).map(([key, child]) => [key, configTables(child)]));
+  }
+  return value;
+}
+
 /** JSON.parse alone silently discards duplicate fields; scan keys before constructing the object. */
 function verifyJsonKeys(text: string) {
   let at = 0;
@@ -66,7 +76,7 @@ export function parseConfigText(text: string, format: ConfigFormat): unknown {
     if (format === 'json') verifyJsonKeys(clean);
     const parsed: unknown = format === 'json' ? JSON.parse(clean) : parseToml(clean);
     assertSafeConfigObject(parsed);
-    return parsed;
+    return format === 'toml' ? configTables(parsed) : parsed;
   } catch { throw fail(); }
 }
 

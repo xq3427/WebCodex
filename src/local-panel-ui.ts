@@ -80,6 +80,26 @@ export function renderLocalPanel(): string {
         ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
       if (response.status === 401) { forgetToken(); throw issue('本地面板凭据已失效，请从本机重新打开面板。'); }
       if (!response.ok) {
+        if (['/api/files', '/api/file-info', '/api/reveal'].includes(url.pathname)) {
+          const known = {
+            INVALID_ARGUMENT: '请输入工作区内的相对路径，不要包含磁盘盘符或上级目录。',
+            WORKSPACE_NOT_FOUND: '所选工作区已不存在，请刷新状态并重新选择。',
+            WORKSPACE_DISABLED: '此工作区已在本机配置中停用，请检查工作区设置。',
+            WORKSPACE_UNAVAILABLE: '工作区目录当前不可用。请确认磁盘或网络目录已连接，再刷新状态。',
+            WORKSPACE_RESTART_REQUIRED: '工作区目录身份已变化。请检查本机配置，重新载入面板后再试。',
+            WORKSPACE_IDENTITY_MISMATCH: '工作区目录与登记身份不一致。请在本机核对目录后刷新配置。',
+            PATH_DENIED: '此路径不受支持或属于受保护目录。请使用工作区内普通文件的相对路径。',
+            NOT_FOUND: '文件或目录不存在。请检查名称，或刷新目录后重试。',
+            NOT_DIRECTORY: '路径中的某一项不是目录。请进入正确的文件夹，或修改相对路径。',
+            ACCESS_DENIED: '当前操作系统账户无权访问此路径。请在运行 WebCodex 的电脑检查目录权限。',
+            FILE_CHANGED: '文件在读取期间发生变化。请重新选择文件后重试。',
+            FILE_BUSY: '文件当前正被占用。请稍候后重新选择。',
+            REVEAL_UNAVAILABLE: '无法自动打开文件管理器。可复制完整路径，再用本机文件管理器打开。',
+            PANEL_BUSY: '本机正在处理其他请求，请稍候再试。'
+          };
+          let code; try { code = object(object(await response.json()).error).code; } catch {}
+          if (typeof code === 'string' && Object.hasOwn(known, code)) throw issue(known[code], code);
+        }
         if (url.pathname === '/api/codex/sessions') {
           const known = { HISTORY_INDEX_CHANGED: 'Codex 会话索引在扫描期间发生更新。请点击“刷新列表”，从第一页重新加载。',
             INVALID_CURSOR: '会话分页已失效，可能是服务重启或索引发生变化。请点击“刷新列表”，从第一页重新加载。',
@@ -204,6 +224,13 @@ export function renderLocalPanel(): string {
       message('file-feedback', '已取得文件信息；尚未上传到 ChatGPT。');
     } catch (error) { if (revision === state.infoRevision) message('file-feedback', explain(error), true); }
   }
+  function normalizeRelativePath(value) {
+    const normalized = value.replace(/\\/g, '/');
+    if (!normalized || normalized.startsWith('/') || /^[A-Za-z]:/.test(normalized)) return '';
+    const parts = normalized.split('/').filter(part => part && part !== '.');
+    if (!parts.length || parts.includes('..')) return '';
+    return parts.join('/');
+  }
   async function loadSessions(cursor = '') {
     const workspace = state.workspace; const revision = ++state.sessionsRevision; clear('session-rows'); $('session-empty').hidden = false; message('session-feedback', '');
     state.nextSessionCursor = ''; $('sessions-next').hidden = true; $('sessions-next').disabled = true; $('handoff-preview').hidden = true; $('handoff-request').value = '';
@@ -239,8 +266,8 @@ export function renderLocalPanel(): string {
   $('workspace').addEventListener('change', async () => { state.workspace = $('workspace').value; state.path = ''; $('directory').value = ''; resetFile(); await Promise.all([loadFiles(''), loadSessions()]); });
   $('path-form').addEventListener('submit', event => { event.preventDefault(); return loadFiles($('directory').value); });
   $('inspect-path').addEventListener('click', () => {
-    const relative = $('directory').value.replace(/\\/g, '/').replace(/^(\.\/)+/, '');
-    if (!state.workspace || !relative || relative.startsWith('/') || /^[A-Za-z]:/.test(relative) || relative.split('/').includes('..')) { message('file-feedback', '请填写工作区内文件的相对路径，例如 论文/报告.pdf。', true); return; }
+    const relative = normalizeRelativePath($('directory').value);
+    if (!state.workspace || !relative) { resetFile(); message('file-feedback', '请填写工作区内文件的相对路径，例如 论文/报告.pdf，不能使用磁盘路径或上级目录。', true); return; }
     return selectFile(state.workspace, relative);
   });
   $('parent').addEventListener('click', () => { const parts = state.path.replace(/\\/g, '/').split('/').filter(Boolean); parts.pop(); return loadFiles(parts.join('/')); });

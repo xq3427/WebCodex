@@ -38,6 +38,19 @@ export function forbiddenPath(file) {
   return forbidden.test(file) && file !== '.env.example';
 }
 
+// Files may disappear or become locked between Git enumeration and reading.
+// Return only a fixed rule, never filesystem exception text or native paths.
+export function readCandidate(full, io = { lstatSync, readFileSync }) {
+  try {
+    const info = io.lstatSync(full);
+    if (!info.isFile() || info.isSymbolicLink()) return { rule: 'not-ordinary-file' };
+    if (info.size > 1024 * 1024) return { rule: 'large-file-review-required' };
+    return { bytes: io.readFileSync(full) };
+  } catch (error) {
+    return { rule: error?.code === 'ENOENT' ? 'missing-candidate' : 'unreadable-candidate' };
+  }
+}
+
 export function localLinks(file, text) {
   const findings = [];
   const prose = text.replace(/^(?:\x60{3}|~~~)[\s\S]*?^(?:\x60{3}|~~~)[^\n]*$/gm, '');
@@ -62,16 +75,16 @@ export function auditRepository() {
     { cwd: root, encoding: 'utf8', windowsHide: true, maxBuffer: 8 * 1024 * 1024 });
   const files = [...new Set(listed.split('\0').filter(Boolean))].sort();
   const findings = [];
+  const metadataFiles = new Set(['package.json', 'package-lock.json', 'src/version.ts', 'docs/tools.json']);
+  const metadata = new Map();
   for (const file of files) {
     if (forbiddenPath(file)) { findings.push({ file, rule: 'private-or-generated-file' }); continue; }
     const full = path.resolve(root, file);
     const relative = path.relative(root, full);
     if (relative.startsWith('..') || path.isAbsolute(relative)) { findings.push({ file, rule: 'outside-repository' }); continue; }
-    if (!existsSync(full)) { findings.push({ file, rule: 'missing-candidate' }); continue; }
-    const info = lstatSync(full);
-    if (!info.isFile() || info.isSymbolicLink()) { findings.push({ file, rule: 'not-ordinary-file' }); continue; }
-    if (info.size > 1024 * 1024) { findings.push({ file, rule: 'large-file-review-required' }); continue; }
-    const bytes = readFileSync(full);
+    const candidate = readCandidate(full);
+    if (candidate.rule) { findings.push({ file, rule: candidate.rule }); continue; }
+    const bytes = candidate.bytes;
     if (file === 'test/fixtures/webcodex-reading-check.pdf') {
       if (!isReviewedSyntheticPdf(bytes)) findings.push({ file, rule: 'unreviewed-synthetic-pdf' });
       continue;
@@ -79,13 +92,28 @@ export function auditRepository() {
     let text;
     try { text = decoder.decode(bytes); if (text.includes('\0')) throw new Error(); }
     catch { findings.push({ file, rule: 'binary-file-review-required' }); continue; }
+    if (metadataFiles.has(file)) metadata.set(file, text);
     findings.push(...scanText(file, text));
     if (file.endsWith('.md')) findings.push(...localLinks(file, text));
   }
-  const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
-  const lock = JSON.parse(readFileSync(path.join(root, 'package-lock.json'), 'utf8'));
-  const source = readFileSync(path.join(root, 'src/version.ts'), 'utf8');
-  const tools = JSON.parse(readFileSync(path.join(root, 'docs/tools.json'), 'utf8'));
+  // Reuse the scanned bytes. A second read could race with a lock and escape
+  // the safe candidate failure path. Missing metadata also fails the audit.
+  for (const file of metadataFiles) {
+    if (!metadata.has(file) && !findings.some(finding => finding.file === file))
+      findings.push({ file, rule: 'missing-candidate' });
+  }
+  if (metadata.size !== metadataFiles.size) return { files, findings };
+  let pkg, lock, tools;
+  try {
+    pkg = JSON.parse(metadata.get('package.json'));
+    lock = JSON.parse(metadata.get('package-lock.json'));
+    tools = JSON.parse(metadata.get('docs/tools.json'));
+    if (!pkg || !lock?.packages?.[''] || !tools?.server || !Array.isArray(tools.tools)) throw new Error();
+  } catch {
+    findings.push({ file: 'package.json', rule: 'invalid-metadata' });
+    return { files, findings };
+  }
+  const source = metadata.get('src/version.ts');
   if (lock.version !== pkg.version || lock.packages[''].version !== pkg.version ||
       !source.includes("'" + pkg.version + "'") || tools.server.version !== pkg.version)
     findings.push({ file: 'package.json', rule: 'version-drift' });

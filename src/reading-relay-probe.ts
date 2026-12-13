@@ -7,7 +7,9 @@ import { errorResult } from './errors.js';
 import { toolErrorSchema } from './tool-output-schema.js';
 import { READING_RELAY_URI, renderReadingRelayWidget } from './reading-relay-widget.js';
 
-export const LEGACY_READING_RELAY_URIS = ['ui://webcodex/reading-relay-0.14.0-preview.3.html', 'ui://webcodex/reading-relay-0.14.0-preview.4.html', 'ui://webcodex/reading-relay-0.15.0-preview.1.html', 'ui://webcodex/reading-relay-0.15.0-preview.2.html', 'ui://webcodex/reading-relay-0.15.0-preview.3.html', 'ui://webcodex/reading-relay-0.15.0-preview.4.html', 'ui://webcodex/reading-relay-0.15.0-preview.5.html', 'ui://webcodex/reading-relay-0.15.0-preview.6.html', 'ui://webcodex/reading-relay-0.15.0-preview.7.html', 'ui://webcodex/reading-relay-0.16.0-preview.1.html', 'ui://webcodex/reading-relay-0.16.0-preview.2.html', 'ui://webcodex/reading-relay-0.16.0-preview.3.html', 'ui://webcodex/reading-relay-0.16.0-preview.4.html', 'ui://webcodex/reading-relay-0.16.0-preview.5.html', 'ui://webcodex/reading-relay-0.16.0-preview.6.html'] as const;
+export const LEGACY_READING_RELAY_URIS = ['ui://webcodex/reading-relay-0.14.0-preview.3.html', 'ui://webcodex/reading-relay-0.14.0-preview.4.html', 'ui://webcodex/reading-relay-0.15.0-preview.1.html', 'ui://webcodex/reading-relay-0.15.0-preview.2.html', 'ui://webcodex/reading-relay-0.15.0-preview.3.html', 'ui://webcodex/reading-relay-0.15.0-preview.4.html', 'ui://webcodex/reading-relay-0.15.0-preview.5.html', 'ui://webcodex/reading-relay-0.15.0-preview.6.html', 'ui://webcodex/reading-relay-0.15.0-preview.7.html', 'ui://webcodex/reading-relay-0.16.0-preview.1.html', 'ui://webcodex/reading-relay-0.16.0-preview.2.html', 'ui://webcodex/reading-relay-0.16.0-preview.3.html', 'ui://webcodex/reading-relay-0.16.0-preview.4.html', 'ui://webcodex/reading-relay-0.16.0-preview.5.html', 'ui://webcodex/reading-relay-0.16.0-preview.6.html',
+  'ui://webcodex/reading-relay-0.16.0-preview.18.html',
+] as const;
 
 export const READING_RELAY_TOOLS = ['reading_probe_open', 'reading_probe_read', 'reading_probe_poll', 'reading_probe_submit'] as const;
 

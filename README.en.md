@@ -6,29 +6,24 @@ WebCodex lets ChatGPT use MCP to work with local workspaces you authorize: read,
 
 ### 1. Install
 
-Node.js 22.16 or newer is required:
+Extract the entire setup ZIP. If you need a copy, open [GitHub Releases](https://github.com/xq3427/WebCodex/releases) and choose the attachment ending in `-setup.zip` under the newest release. Skip the automatic source archives.
 
-```powershell
-npm install -g webcodex-mcp@0.16.0-preview.18
-```
+- **Windows:** double-click `install.cmd` and wait for the dashboard to open. No separate Node.js, npm or Git installation or administrator access is required.
+- **macOS / Linux:** open a terminal in the extracted directory and run `sh install.sh`. See the [quickstart](docs/quickstart.md) for system requirements and commands.
 
-For a flat standalone directory without `node_modules/webcodex-mcp`, use the [GitHub setup package](https://github.com/xq3427/WebCodex/releases/tag/v0.16.0-preview.18). npm controls its installation layout and packages cannot safely change it to a flat tree.
+The first installation needs internet access to download official dependencies. The installer verifies downloads and preserves existing configuration; follow its error instructions to retry if needed.
 
-### 2. Initialize
+### 2. Configure in the dashboard
 
-```powershell
-webcodex init
-```
+Open connection settings, enable the official tunnel, enter your own Tunnel ID and API key, add the folders ChatGPT should access, save, then click Start service. The [connection guide](docs/chatgpt-setup.md) explains where to get these credentials. Keys stay in local configuration.
 
-The command prints the official Tunnel and API key pages and creates local configuration. Paste the credentials when prompted; they stay in the local configuration and are never printed or committed.
+### 3. Enable in ChatGPT
 
-### 3. Connect
+Enable WebCodex from ChatGPT's app/developer connections and keep the local terminal running. To reopen the dashboard on Windows, press `Win + R`, enter `%LOCALAPPDATA%\WebCodex` and double-click `start-webcodex.cmd`. If you selected a custom installation folder, open it instead. On macOS/Linux, run `./webcodex` from the installation directory.
 
-```powershell
-webcodex connect
-```
+The setup ZIP does not change your system PATH. Use its launcher instead of typing `webcodex` from another directory.
 
-Keep the process running, then enable WebCodex from ChatGPT's app/developer connections.
+If you already have Node.js ≥22.16 and npm and prefer a CLI, use the [global npm installation](docs/quickstart.md#已有-node使用-tgz-或-npm).
 
 ## Documentation
 
@@ -41,10 +36,20 @@ Keep the process running, then enable WebCodex from ChatGPT's app/developer conn
 
 ## Common checks
 
+For a ZIP installation, open a terminal in the installation directory:
+
 ```powershell
-webcodex doctor
-webcodex config validate
-webcodex access check
+# Windows PowerShell
+.\start-webcodex.cmd doctor
+.\start-webcodex.cmd config validate
+.\start-webcodex.cmd access check
+```
+
+```sh
+# macOS / Linux
+./webcodex doctor
+./webcodex config validate
+./webcodex access check
 ```
 
 `webcodex-mcp` and `webcodex` invoke the same CLI. The process has only the permissions of the operating-system account that starts it; `trusted-host + all` does not bypass ACLs, Unix permissions, or administrator/UAC controls.

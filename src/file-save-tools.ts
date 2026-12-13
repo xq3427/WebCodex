@@ -11,7 +11,9 @@ export const FILE_SAVE_TOOLS = ['fs_save_file', 'fs_save_file_status', 'file_sav
 
 /** A host-authorized file reference is resolved privately, never transcribed as Base64. */
 export function registerFileSaveTools(server: McpServer, app: App) {
-  server.registerResource('file-save', FILE_SAVE_WIDGET_URI, { mimeType: FILE_SAVE_WIDGET_MIME_TYPE }, async uri => ({ contents: [{
+  const resources = [FILE_SAVE_WIDGET_URI, 'ui://webcodex/file-save-0.16.0-preview.18.html'];
+  for (const [index, resourceUri] of resources.entries()) {
+    server.registerResource(index === 0 ? 'file-save' : `file-save-legacy-${index}`, resourceUri, { mimeType: FILE_SAVE_WIDGET_MIME_TYPE }, async uri => ({ contents: [{
     uri: uri.toString(), mimeType: FILE_SAVE_WIDGET_MIME_TYPE, text: renderFileSaveWidget(), _meta: {
       ui: { prefersBorder: true, csp: { connectDomains: [], resourceDomains: [] } },
       'openai/widgetPrefersBorder': true,
@@ -19,7 +21,8 @@ export function registerFileSaveTools(server: McpServer, app: App) {
       'openai/widgetDescription': 'Automatically resolves an already authorized ChatGPT file ID through getFileDownloadUrl and passes the temporary address to the bound private save tool. The server downloads and verifies the complete original before saving. No file picker, upload button, model-visible Base64 or browser network fetch. Awaiting/pending is not saved; use fs_save_file_status for the actual result.',
     },
   }] }));
-  const owner = { expected_device_id: z.string().uuid().describe('Intended device_id from system_status; required for every save request and status query.') };
+  }
+  const owner = { expected_device_id: z.guid().describe('Intended device_id from system_status; required for every save request and status query.') };
   const workspace = { workspace_id: z.string().min(1).max(64) };
   const key = z.string().regex(/^[a-zA-Z0-9_.:-]{1,128}$/);
   const sha = z.string().regex(/^[a-f0-9]{64}$/);

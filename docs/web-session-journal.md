@@ -53,6 +53,8 @@ web_session_resume_context
 
 `directory` 必须是当前工作区内的相对路径，不能使用绝对路径、`..`、符号链接或 junction 穿出工作区。会话记录按保留天数和事件数量清理，关闭 `sessions.enabled` 后不会再创建新记录。
 
+`maxBytes` 按 SQLite 已占用页计算清理预算，扣除删除后可复用的空闲页。数据库文件会保留分配过的空间供后续记录复用，不会每次写入都压缩文件；因此磁盘文件大小可能高于该预算。
+
 `recordToolArguments` 设为 `none` 时不保存路径摘要；设为 `redacted` 时只保存脱敏后的工作区相对路径。无论设置如何，原始参数、密钥、完整输出、二进制和 Base64 都不会写入会话库。`include_archived` 仅影响已经标记为归档的记录；当前版本只自动创建活动记录，归档管理接口将在后续版本提供。
 
 `journalStatusInToolResults` 控制普通 MCP 结果中是否附加 `journal` 状态；建议保持开启。`remindBeforeFinalReply` 控制是否在 `pending` 批次中要求 GPT 提交；`stalePendingMinutes` 只用于标记长期未提交批次，不会自动补写回复。

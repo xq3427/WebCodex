@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { once } from 'node:events';
+import { EventEmitter, once } from 'node:events';
+import http from 'node:http';
+import https from 'node:https';
 import { mkdtemp, mkdir, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -104,6 +106,126 @@ async function fixture(t: test.TestContext, options: FixtureOptions = {}) {
   };
   return { root, toolsDir, calls, probes, responses, gitPath, rgPath, deps, options: { toolsDir } };
 }
+
+// Exercise the production downloader without network requests or real waits.
+function network(t: test.TestContext, f: Awaited<ReturnType<typeof fixture>>, handle: (exchange: {
+  url: string; request: EventEmitter; reply: (status?: number, headers?: Record<string, string>) => EventEmitter;
+}) => boolean) {
+  const progress: string[] = [], signals: AbortSignal[] = [];
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
+  const requestMock = (url: URL, options: https.RequestOptions, callback?: (response: unknown) => void) => {
+    const request = new EventEmitter(), signal = options.signal!;
+    f.calls.push(url.href);
+    signals.push(signal);
+    signal.addEventListener('abort', () => request.emit('error', new Error('Native request error ' + url.href)), { once: true });
+    const reply = (statusCode = 200, headers = {}) => {
+      const response = Object.assign(new EventEmitter(), { statusCode, headers, destroyed: false, destroy() { this.destroyed = true; } });
+      callback!(response);
+      return response;
+    };
+    return Object.assign(request, { end() {
+      if (handle({ url: url.href, request, reply })) return;
+      const bytes = f.responses.get(url.href);
+      if (!bytes) { reply(404); return; }
+      const response = reply(); response.emit('data', bytes); response.emit('end');
+    } });
+  };
+  t.mock.method(https, 'request', requestMock);
+  t.mock.method(http, 'request', requestMock);
+  const run = (proxyUrl?: string) => installSetupTools({ ...f.options, proxyUrl, onProgress: message => progress.push(message) }, { ...f.deps, download: undefined });
+  return { run, progress, signals };
+}
+
+test('slow MinGit downloads report actual throttled progress without leaking redirect addresses', async t => {
+  const f = await fixture(t, { missingGit: true, assetApi: true });
+  const archive = [...f.responses].find(([url]) => url.includes('MinGit-') && url.endsWith('.zip'))![1];
+  const redirect = 'https://release-assets.githubusercontent.com/fixture?signature=synthetic';
+  const { run, progress, signals } = network(t, f, ({ url, reply }) => {
+    if (url.endsWith('/git/releases/assets/1000')) { reply(302, { location: redirect }); return true; }
+    if (url !== redirect) return false;
+    t.mock.timers.tick(29_000);
+    const response = reply(); // Chunked, with no Content-Length.
+    for (let i = 0; i < 12; i++) {
+      t.mock.timers.tick(20_000);
+      response.emit('data', archive.subarray(i * 2, i * 2 + 1));
+      response.emit('data', archive.subarray(i * 2 + 1, i * 2 + 2));
+    }
+    response.emit('data', archive.subarray(24)); response.emit('end'); return true;
+  });
+  assert.ok((await run()).gitPath);
+  const messages = progress.filter(message => message.startsWith('git: downloaded'));
+  assert.equal(messages.length, 13);
+  assert.equal(messages[0], 'git: downloaded 1 B of ' + archive.length + ' B (0%).');
+  assert.match(messages[11], /23 B of /);
+  assert.match(messages[12], /100%.*SHA-256 verified/);
+  assert.doesNotMatch(progress.join(' '), /https?:|signature=|synthetic/);
+  t.mock.timers.tick(700_000);
+  assert.ok(signals.every(signal => !signal.aborted), 'completed attempts must cancel both timers');
+});
+
+test('a silent API times out before headers, retries the official release, then detects a stalled body', async t => {
+  const f = await fixture(t, { missingGit: true, assetApi: true });
+  const { run, progress, signals } = network(t, f, ({ url, reply }) => {
+    if (url.endsWith('/git/releases/assets/1000')) { t.mock.timers.tick(30_000); return true; }
+    if (!url.includes('/MinGit-')) return false;
+    const response = reply();
+    t.mock.timers.tick(29_000); response.emit('data', Buffer.alloc(4));
+    t.mock.timers.tick(29_000); response.emit('data', Buffer.alloc(0));
+    t.mock.timers.tick(1_000); return true;
+  });
+  await assert.rejects(run(), { code: 'SETUP_DOWNLOAD_FAILED', message: /No download data arrived for 30 seconds.*rerun setup/ });
+  assert.deepEqual(signals.map(signal => signal.aborted), [false, true, true]);
+  assert.ok(progress.some(line => /No response arrived within 30 seconds.*Retrying/.test(line)));
+  assert.doesNotMatch(progress.join(' '), /https?:|100%/);
+  assert.deepEqual(await readdir(f.toolsDir), []);
+});
+
+test('the no-response timeout covers explicit proxy negotiation and keeps its address private', async t => {
+  const f = await fixture(t);
+  const { run, progress, signals } = network(t, f, () => { t.mock.timers.tick(30_000); return true; });
+  await assert.rejects(run('http://proxy.invalid:3128'), (cause: unknown) => {
+    assert.ok(cause instanceof AppError); assert.match(cause.message, /No response arrived within 30 seconds/);
+    assert.doesNotMatch(cause.message + progress.join(' '), /https?:|proxy.invalid|3128/); return true;
+  });
+  assert.ok(f.calls.length >= 2 && f.calls.every(url => url === 'http://proxy.invalid:3128/'));
+  assert.ok(signals.every(signal => signal.aborted));
+});
+
+for (const [kind, seconds] of [['archive', 600], ['metadata', 180]] as const) {
+  test('redirects and incoming data cannot extend the ' + seconds + '-second ' + kind + ' deadline', async t => {
+    const f = await fixture(t);
+    const redirect = 'https://release-assets.githubusercontent.com/fixture';
+    const { run, progress } = network(t, f, ({ url, reply }) => {
+      if (kind === 'archive' ? url.endsWith('.zip') : url.endsWith('-licenses.txt')) {
+        t.mock.timers.tick(20_000); reply(302, { location: redirect }); return true;
+      }
+      if (url !== redirect) return false;
+      const response = reply();
+      for (let elapsed = 20; elapsed < seconds; elapsed += 20) {
+        response.emit('data', Buffer.from('x')); t.mock.timers.tick(20_000);
+      }
+      return true;
+    });
+    await assert.rejects(run(), { code: 'SETUP_DOWNLOAD_FAILED', message: new RegExp(kind + ' download reached its ' + seconds + '-second limit') });
+    assert.doesNotMatch(progress.join(' '), /100%/);
+    if (kind === 'metadata') assert.doesNotMatch(progress.join(' '), /downloaded/);
+  });
+}
+
+test('GitHub rate limiting and network failures retain separate retry reasons without a timeout claim', async t => {
+  const f = await fixture(t, { missingGit: true, assetApi: true });
+  const { run, progress } = network(t, f, ({ url, reply, request }) => {
+    if (url.endsWith('/git/releases/assets/1000')) { reply(429); return true; }
+    if (!url.includes('/MinGit-')) return false;
+    request.emit('error', new Error('Network failure ' + url)); return true;
+  });
+  await assert.rejects(run(), (cause: unknown) => {
+    assert.ok(cause instanceof AppError); assert.match(cause.message, /Could not connect.*rerun setup/);
+    assert.doesNotMatch(cause.message + progress.join(' '), /https?:|seconds|second limit/); return true;
+  });
+  assert.ok(progress.some(line => /HTTP 429.*Retrying/.test(line)));
+  assert.equal(f.calls.length, 3);
+});
 
 test('setup installs official portable tools with complete bytes and compatible tunnel manifest', async t => {
   const f = await fixture(t, { missingGit: true, missingRg: true });

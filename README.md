@@ -6,29 +6,24 @@
 
 ### 1. 安装
 
-需要 Node.js 22.16 或更高版本：
+如果已拿到安装包，直接完整解压。也可以在 [GitHub 发布页](https://github.com/xq3427/WebCodex/releases) 选最新版本，下载文件名以 `-setup.zip` 结尾的附件。请跳过 GitHub 自动生成的 Source code 压缩包。
 
-```powershell
-npm install -g webcodex-mcp@0.16.0-preview.18
-```
+- **Windows**：双击 `install.cmd`，等待浏览器打开管理页面。无需提前安装 Node.js、npm 或 Git，也无需管理员权限。
+- **macOS / Linux**：在解压目录打开终端，运行 `sh install.sh`。系统要求和可复制命令见[快速开始](docs/quickstart.md)。
 
-如果你希望得到平铺的独立目录（不出现 `node_modules/webcodex-mcp`），请使用 [GitHub 一键安装包](https://github.com/xq3427/WebCodex/releases/tag/v0.16.0-preview.18)。npm 的目录层级由 npm 固定管理，不能由包安全地改成平铺结构。
+首次安装需要联网下载官方依赖。安装器会校验下载内容，保留已有配置；失败时可按提示重试。
 
-### 2. 初始化
+### 2. 在页面配置
 
-```powershell
-webcodex init
-```
+在管理页面点击“去连接设置”，启用官方隧道，填写自己的 Tunnel ID 和 API key，添加希望 ChatGPT 访问的文件夹，保存后点击“启动服务”。[接入指南](docs/chatgpt-setup.md)说明如何获取凭据。密钥只保存在本机。
 
-命令会显示 Tunnel 和 API key 官方页面地址，并在本机生成配置。按提示粘贴凭据；密钥只写入本机配置，不会打印或提交。
+### 3. 在 ChatGPT 启用
 
-### 3. 启动
+在 ChatGPT 的应用/开发者连接入口启用 WebCodex，保持本机终端运行。以后在 Windows 按 `Win + R`，输入 `%LOCALAPPDATA%\WebCodex`，回车后双击 `start-webcodex.cmd`。macOS/Linux 在安装目录运行 `./webcodex`。自选了安装位置时，到该目录找启动器。
 
-```powershell
-webcodex connect
-```
+安装包不添加系统 PATH。在其他目录直接输入 `webcodex` 不会找到这个安装；请使用上述启动器。
 
-保持该进程运行，然后在 ChatGPT 的应用/开发者连接入口启用 WebCodex。
+已有 Node.js ≥22.16 和 npm、习惯命令行的用户，可选择[全局 npm 安装](docs/quickstart.md#已有-node使用-tgz-或-npm)。
 
 ## 详细文档
 
@@ -42,10 +37,20 @@ webcodex connect
 
 ## 常用命令
 
+安装包用户在安装目录打开终端：
+
 ```powershell
-webcodex doctor
-webcodex config validate
-webcodex access check
+# Windows PowerShell
+.\start-webcodex.cmd doctor
+.\start-webcodex.cmd config validate
+.\start-webcodex.cmd access check
+```
+
+```sh
+# macOS / Linux
+./webcodex doctor
+./webcodex config validate
+./webcodex access check
 ```
 
 `webcodex-mcp` 与 `webcodex` 指向同一个 CLI。程序权限受启动它的操作系统账户限制；`trusted-host + all` 不会绕过 Windows ACL、Linux 权限或管理员/UAC。

@@ -33,6 +33,7 @@ interface ActiveJob {
 }
 
 const terminal = new Set<JobStatus>(['succeeded', 'failed', 'cancelled', 'timed_out', 'unknown']);
+const unsavedOutcome = 'The process closed, but its final state could not be saved to the local job journal.';
 
 /** cmd parses its command text itself; CRT backslash-escaping changes quoted paths. */
 function nativeSpawnArguments(executable: string, args: string[]) {
@@ -96,6 +97,9 @@ export class JobService {
   private readonly observers = new Map<string,Set<()=>void>>();
   private readonly inputLocks = new Map<string,Promise<void>>();
   private readonly inputs = new Set<Promise<unknown>>();
+  // A closed child must not keep appearing running if its terminal row could
+  // not be saved. This observation is local to the current service lifetime.
+  private readonly unpersistedTerminals = new Set<string>();
   private closing = false;
 
   constructor(private readonly ctx: ServiceContext) {
@@ -210,10 +214,18 @@ export class JobService {
         throw new AppError('CONCURRENCY_LIMIT', 'The maximum number of concurrent jobs has been reached. Poll or cancel an existing job first.');
       }
       const id = randomUUID();
-      this.ctx.store.db.prepare(`INSERT INTO webcodex_jobs
-        (job_id, workspace_id, workspace_binding, executable_alias, args_json, cwd, status, created_at, timeout_ms, stdin_mode, stdin_state, execution_profile, execution_context_sha256)
-        VALUES (?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?)`).run(id, input.workspace_id, binding, input.executable, JSON.stringify(args), relativeCwd, new Date().toISOString(), timeout, stdin, stdin === 'pipe' ? 'open' : 'closed', selected.profile, selected.contextSha256);
-      this.ctx.store.audit('exec.start', input.workspace_id, { job_id: id, executable: input.executable, command: executablePath, args, cwd: relativeCwd, timeout_ms: timeout, execution_mode: 'trusted-host' });
+      const { db } = this.ctx.store;
+      db.exec('SAVEPOINT queue_job');
+      try {
+        db.prepare(`INSERT INTO webcodex_jobs
+          (job_id, workspace_id, workspace_binding, executable_alias, args_json, cwd, status, created_at, timeout_ms, stdin_mode, stdin_state, execution_profile, execution_context_sha256)
+          VALUES (?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?)`).run(id, input.workspace_id, binding, input.executable, JSON.stringify(args), relativeCwd, new Date().toISOString(), timeout, stdin, stdin === 'pipe' ? 'open' : 'closed', selected.profile, selected.contextSha256);
+        this.ctx.store.audit('exec.start', input.workspace_id, { job_id: id, executable: input.executable, command: executablePath, args, cwd: relativeCwd, timeout_ms: timeout, execution_mode: 'trusted-host' });
+        db.exec('RELEASE queue_job');
+      } catch (error) {
+        db.exec('ROLLBACK TO queue_job; RELEASE queue_job');
+        throw error;
+      }
       let child: ChildProcess;
       try {
         const spawnInput = nativeSpawnArguments(executablePath, args);
@@ -236,24 +248,37 @@ export class JobService {
       };
       this.active.set(id, job);
       child.stdin?.on('error', () => {
-        if (!job.finished) this.ctx.store.db.prepare("UPDATE webcodex_jobs SET stdin_state='unknown' WHERE job_id=?").run(id);
+        if (!job.finished) {
+          try { this.ctx.store.db.prepare("UPDATE webcodex_jobs SET stdin_state='unknown' WHERE job_id=?").run(id); }
+          catch { this.failJournal(job); }
+        }
       });
-      child.stdout!.on('data', (data: Buffer) => this.capture(job, 'stdout', job.decoders.stdout.write(data)));
-      child.stderr!.on('data', (data: Buffer) => this.capture(job, 'stderr', job.decoders.stderr.write(data)));
+      // Readable stream listeners are synchronous EventEmitter callbacks. A local
+      // SQLite error here must fail this job, not escape as an uncaught exception
+      // and take down the MCP service.
+      child.stdout!.on('data', (data: Buffer) => this.captureSafely(job, 'stdout', job.decoders.stdout.write(data)));
+      child.stderr!.on('data', (data: Buffer) => this.captureSafely(job, 'stderr', job.decoders.stderr.write(data)));
       child.once('error', error => { job.spawnError = error.message; });
       child.once('close', (code, signal) => {
-        this.capture(job, 'stdout', job.decoders.stdout.end());
-        this.capture(job, 'stderr', job.decoders.stderr.end());
-        this.finish(job, job.spawnError ? 'failed' : job.stopReason ?? (code === 0 ? 'succeeded' : 'failed'), code, signal, job.spawnError);
+        this.captureSafely(job, 'stdout', job.decoders.stdout.end());
+        this.captureSafely(job, 'stderr', job.decoders.stderr.end());
+        this.finish(job, 'close', job.spawnError ? 'failed' : job.stopReason ?? (code === 0 ? 'succeeded' : 'failed'), code, signal, job.spawnError);
       });
       // Resolve start only after spawn has either succeeded or failed; never report a nonexistent process as running.
-      await new Promise<void>(resolve => {
+      await new Promise<void>((resolve, reject) => {
         child.once('spawn', () => {
-          this.ctx.store.db.prepare("UPDATE webcodex_jobs SET status = 'running', started_at = ?, pid = ? WHERE job_id = ?")
-            .run(new Date().toISOString(), child.pid ?? null, id);
-          job.timer = setTimeout(() => { void this.stop(job, 'timed_out').catch(() => undefined); }, timeout);
-          job.timer.unref();
-          resolve();
+          try {
+            this.ctx.store.db.prepare("UPDATE webcodex_jobs SET status = 'running', started_at = ?, pid = ? WHERE job_id = ?")
+              .run(new Date().toISOString(), child.pid ?? null, id);
+            job.timer = setTimeout(() => { void this.stop(job, 'timed_out').catch(() => undefined); }, timeout);
+            job.timer.unref();
+            resolve();
+          } catch {
+            this.failJournal(job);
+            // The native process was launched, so this is never a safe failed
+            // launch to replay. Settle even if tree termination is unconfirmed.
+            reject(new AppError('EXECUTION_UNKNOWN', 'The process launched, but its running state could not be saved. Inspect the original job before any retry.', { job_id: id }));
+          }
         });
         child.once('error', () => { void done.then(resolve); });
       });
@@ -338,9 +363,12 @@ export class JobService {
           const finish = (error?:Error|null) => {
             if (settled) return; settled=true; clearTimeout(timer);
             if (error) {
-              this.ctx.store.db.prepare("UPDATE webcodex_jobs SET stdin_state='unknown' WHERE job_id=?").run(job.id);
-              job.child.stdin?.destroy();
-              reject(new AppError('STDIN_DELIVERY_UNKNOWN','Input delivery could not be confirmed. Do not resend it with a new operation ID; inspect job output and decide how to recover.'));
+              try { this.ctx.store.db.prepare("UPDATE webcodex_jobs SET stdin_state='unknown' WHERE job_id=?").run(job.id); }
+              catch { this.failJournal(job); }
+              finally {
+                job.child.stdin?.destroy();
+                reject(new AppError('STDIN_DELIVERY_UNKNOWN','Input delivery could not be confirmed. Do not resend it with a new operation ID; inspect job output and decide how to recover.'));
+              }
             } else resolve();
           };
           const timer = setTimeout(()=>finish(new Error('timeout')),this.ctx.config.execution.stdinWriteTimeoutMs??5000);
@@ -433,7 +461,7 @@ export class JobService {
         job.child.stdin?.destroy();
         job.child.stdout?.destroy();
         job.child.stderr?.destroy();
-        this.finish(job, 'unknown', job.child.exitCode, job.child.signalCode, 'Service shut down without confirmation of process tree termination.');
+        this.finish(job, 'shutdown', 'unknown', job.child.exitCode, job.child.signalCode, 'Service shut down without confirmation of process tree termination.');
         job.child.unref();
       }
       await Promise.allSettled([...this.inputs]);
@@ -447,10 +475,17 @@ export class JobService {
     const row = this.ctx.store.db.prepare('SELECT * FROM webcodex_jobs WHERE job_id = ? AND workspace_id = ?').get(id, workspaceId) as unknown as JobRow | undefined;
     if (!row) throw new AppError('JOB_NOT_FOUND', 'Job was not found in this workspace.');
     assertRecordBinding(row, binding, 'JOB_NOT_FOUND');
-    return row;
+    return this.observedRow(row);
+  }
+
+  private observedRow(row: JobRow): JobRow {
+    return this.unpersistedTerminals.has(row.job_id)
+      ? { ...row, status: 'unknown', stdin_state: row.stdin_state === 'open' ? 'closed' : row.stdin_state, error: unsavedOutcome }
+      : row;
   }
 
   private summary(row: JobRow) {
+    row = this.observedRow(row);
     return {
       job_id: row.job_id, workspace_id: row.workspace_id, executable: row.executable_alias,
       args: JSON.parse(row.args_json) as string[], cwd: row.cwd, status: row.status,
@@ -491,17 +526,56 @@ export class JobService {
     }
   }
 
-  private finish(job: ActiveJob, status: JobStatus, code: number | null, signal: string | null, error?: string): void {
+  private captureSafely(job: ActiveJob, stream: StreamName, text: string): void {
+    try { this.capture(job, stream, text); }
+    catch { this.failJournal(job); }
+  }
+
+  private failJournal(job: ActiveJob): void {
+    if (job.finished || job.spawnError) return;
+    // Keep this fixed and free of SQLite/OS details. Once one output chunk
+    // cannot be journaled, later chunks cannot be represented by valid cursors.
+    job.spawnError = 'Process activity could not be saved to the local job journal.';
+    job.truncated = true;
+    // Best effort: retain the ordinary process-tree ownership and stop path.
+    // The close handler will persist this as a failed job.
+    void this.stop(job, 'cancelled').catch(() => undefined);
+  }
+
+  private finish(job: ActiveJob, source: 'close' | 'shutdown', status: JobStatus, code: number | null, signal: string | null, error?: string): void {
     if (job.finished) return;
     job.finished = true;
     clearTimeout(job.timer);
-    this.ctx.store.db.prepare('UPDATE webcodex_jobs SET status = ?, ended_at = ?, exit_code = ?, signal = ?, error = ? WHERE job_id = ?')
-      .run(status, new Date().toISOString(), code, signal, error ?? null, job.id);
-    this.ctx.store.db.prepare("UPDATE webcodex_jobs SET stdin_state='closed' WHERE job_id=? AND stdin_state='open'").run(job.id);
-    this.active.delete(job.id);
-    this.ctx.store.audit('exec.end', job.workspaceId, { job_id: job.id, status, exit_code: code, signal, output_bytes: job.outputBytes, output_truncated: job.truncated, error });
-    job.resolveDone();
-    this.notify(job.id);
+    const endedAt = new Date().toISOString();
+    try {
+      this.ctx.store.db.prepare('UPDATE webcodex_jobs SET status = ?, ended_at = ?, exit_code = ?, signal = ?, error = ?, output_bytes = ?, output_truncated = ? WHERE job_id = ?')
+        .run(status, endedAt, code, signal, error ?? null, job.outputBytes, job.truncated ? 1 : 0, job.id);
+    } catch {
+      status = 'unknown';
+      // The panel checks SQLite directly. Only a confirmed close permits this
+      // fallback, since shutdown can detach a child whose exit is unconfirmed.
+      if (source === 'close') {
+        error = unsavedOutcome;
+        try {
+          this.ctx.store.db.prepare(`UPDATE webcodex_jobs SET status='unknown', ended_at=?, error=?,
+            stdin_state=CASE WHEN stdin_state='open' THEN 'closed' ELSE stdin_state END WHERE job_id=?`)
+            .run(endedAt, error, job.id);
+        } catch {
+          this.unpersistedTerminals.add(job.id);
+        }
+      }
+    }
+    try {
+      this.ctx.store.db.prepare("UPDATE webcodex_jobs SET stdin_state='closed' WHERE job_id=? AND stdin_state='open'").run(job.id);
+      this.ctx.store.audit('exec.end', job.workspaceId, { job_id: job.id, status, exit_code: code, signal, output_bytes: job.outputBytes, output_truncated: job.truncated, error });
+    } catch {
+      // A process close is terminal even when its auxiliary audit cannot be
+      // saved. Preserve its separately saved outcome and release waiters.
+    } finally {
+      this.active.delete(job.id);
+      job.resolveDone();
+      this.notify(job.id);
+    }
   }
 
   private notify(id:string) {for(const listener of [...(this.observers.get(id)??[])])listener();}

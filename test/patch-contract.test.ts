@@ -62,8 +62,15 @@ test('stdio single-file patch accepts the audited 1575-byte diff between 701-byt
 
   const tools = (await f.client.listTools()).tools;
   assert.equal((tools.find(tool => tool.name === 'fs_apply_patch')!.inputSchema.properties!.patch as any).maxLength, 2048);
-  const variants = ((tools.find(tool => tool.name === 'fs_batch_preview')!.inputSchema.properties!.changes as any).items.anyOf as any[]);
+  const items = (tools.find(tool => tool.name === 'fs_batch_preview')!.inputSchema.properties!.changes as any).items;
+  const variants = (items.oneOf ?? items.anyOf) as any[];
+  assert.ok(Array.isArray(variants), 'Batch changes must advertise distinct operation variants.');
   assert.equal(variants.find(entry => entry.properties.op.const === 'patch').properties.patch.maxLength, 2048);
+  const write = variants.find(entry => entry.properties.op.const === 'write');
+  const schemaTypes = (schema: any): string[] => [...(Array.isArray(schema.type) ? schema.type : schema.type ? [schema.type] : []),
+    ...(schema.anyOf ?? schema.oneOf ?? []).flatMap(schemaTypes)];
+  assert.deepEqual(new Set(schemaTypes(write.properties.expected_sha256)), new Set(['string', 'null']));
+  assert.ok(write.required.includes('expected_sha256'), 'Create-only null hashes must remain explicit, never omitted.');
 });
 
 test('stdio single and batch patches enforce the final UTF-8 file limit at exactly 1024 bytes', async t => {

@@ -12,7 +12,7 @@ import { createMcpServer } from './server.js';
 import { startHttp } from './http.js';
 import { errorResult, AppError } from './errors.js';
 import { addExecutable, addWorkspace, codexStatus, disableCodexSessions, enableCodexSessions, removeExecutable, removeWorkspace, setExecutionMode, setFullLocalAccess, showConfig } from './config-admin.js';
-import { VERSION } from './version.js';
+import { MCP_SDK_VERSION, VERSION } from './version.js';
 import { renameDevice, rebindWorkspace } from './config-admin.js';
 import { setWorkspaceEnabled, workspaceHealthReport } from './config-admin.js';
 import { workspaceHealth } from './workspace-health.js';
@@ -297,7 +297,7 @@ async function main() {
     let document_widget: {ok:boolean;[key:string]:unknown};
     try { document_widget={ok:true,...inspectDocumentWidgetAsset()}; }
     catch { document_widget={ok:false,code:'DOCUMENT_WIDGET_ASSET_INVALID',remediation:'Run npm run build successfully before restarting this release.'}; }
-    const result={ok:git.available && rg.available && document_widget.ok,version:VERSION,device:config.device,node:process.version,mcp_sdk:'1.30.0',git,rg,workspaces,local_access,document_widget,execution_mode:config.execution.mode,execution_command_policy:config.execution.commandPolicy??'allowlist',all_native_programs:config.execution.mode==='trusted-host'&&(config.execution.commandPolicy??'allowlist')==='all',executable_aliases:Object.keys(config.execution.allowedExecutables),connection:'Local checks only; ChatGPT negotiation must be verified separately.',config:configPath};
+    const result={ok:git.available && rg.available && document_widget.ok,version:VERSION,device:config.device,node:process.version,mcp_sdk:MCP_SDK_VERSION,git,rg,workspaces,local_access,document_widget,execution_mode:config.execution.mode,execution_command_policy:config.execution.commandPolicy??'allowlist',all_native_programs:config.execution.mode==='trusted-host'&&(config.execution.commandPolicy??'allowlist')==='all',executable_aliases:Object.keys(config.execution.allowedExecutables),connection:'Local checks only; ChatGPT negotiation must be verified separately.',config:configPath};
     process.stdout.write(JSON.stringify(result,null,2)+'\n');if(!result.ok)process.exitCode=1;return;
   }
   const transport=config.version===2?(config.server?.transport??'stdio'):(values.transport??'stdio');

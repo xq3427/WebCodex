@@ -2,7 +2,7 @@
   "server": {
     "name": "webcodex-mcp",
     "title": "WebCodex · Example device",
-    "version": "0.16.0-preview.18"
+    "version": "0.16.0-preview.19"
   },
   "tools": [
     {
@@ -11,8 +11,8 @@
       "inputSchema": {
         "type": "object",
         "properties": {},
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -119,7 +119,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -167,8 +168,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -203,8 +204,8 @@
           "workspace_id",
           "path"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -311,7 +312,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -359,8 +361,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -391,10 +393,16 @@
             "description": "Path relative to the workspace; absolute paths and protected directories are rejected."
           },
           "source_workspace_id": {
-            "$ref": "#/properties/workspace_id"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Authorized workspace_id returned by workspace_list."
           },
           "source_path": {
-            "$ref": "#/properties/path"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "description": "Path relative to the workspace; absolute paths and protected directories are rejected."
           },
           "expected_source_sha256": {
             "type": "string",
@@ -404,13 +412,14 @@
           "expected_sha256": {
             "anyOf": [
               {
-                "$ref": "#/properties/expected_source_sha256"
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$",
+                "description": "Original raw-byte SHA-256 from a file read such as fs_read or fs_read_chunk."
               },
               {
                 "type": "null"
               }
-            ],
-            "description": "Original raw-byte SHA-256 from a file read such as fs_read or fs_read_chunk."
+            ]
           },
           "idempotency_key": {
             "type": "string",
@@ -420,6 +429,7 @@
           "expected_device_id": {
             "type": "string",
             "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
             "description": "device_id from this server system_status/workspace_list. Confirm the intended device before mutations."
           }
         },
@@ -433,8 +443,8 @@
           "idempotency_key",
           "expected_device_id"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -541,7 +551,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -589,8 +600,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": false,
@@ -617,6 +628,7 @@
           "expected_device_id": {
             "type": "string",
             "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
             "description": "device_id from this server system_status/workspace_list. Confirm the intended device before mutations."
           },
           "idempotency_key": {
@@ -643,8 +655,8 @@
           "idempotency_key",
           "tool"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -751,7 +763,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -799,8 +812,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -845,7 +858,9 @@
             "description": "Original raw-byte SHA-256 from a file read such as fs_read or fs_read_chunk."
           },
           "content_sha256": {
-            "$ref": "#/properties/chunk_sha256"
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "description": "Original raw-byte SHA-256 from a file read such as fs_read or fs_read_chunk."
           },
           "size_bytes": {
             "type": "integer",
@@ -855,13 +870,14 @@
           "expected_sha256": {
             "anyOf": [
               {
-                "$ref": "#/properties/chunk_sha256"
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$",
+                "description": "Original raw-byte SHA-256 from a file read such as fs_read or fs_read_chunk."
               },
               {
                 "type": "null"
               }
-            ],
-            "description": "Original raw-byte SHA-256 from a file read such as fs_read or fs_read_chunk."
+            ]
           },
           "idempotency_key": {
             "type": "string",
@@ -871,6 +887,7 @@
           "expected_device_id": {
             "type": "string",
             "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
             "description": "device_id from this server system_status/workspace_list. Confirm the intended device before mutations."
           }
         },
@@ -886,8 +903,8 @@
           "idempotency_key",
           "expected_device_id"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -994,7 +1011,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -1042,8 +1060,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": false,
@@ -1070,6 +1088,7 @@
           "expected_device_id": {
             "type": "string",
             "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
             "description": "device_id from this server system_status/workspace_list. Confirm the intended device before mutations."
           },
           "idempotency_key": {
@@ -1083,8 +1102,8 @@
           "expected_device_id",
           "idempotency_key"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -1191,7 +1210,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -1239,8 +1259,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -1295,8 +1315,7 @@
               {
                 "type": "null"
               }
-            ],
-            "description": "Original raw-byte SHA-256 from a file read such as fs_read or fs_read_chunk."
+            ]
           },
           "idempotency_key": {
             "type": "string",
@@ -1306,6 +1325,7 @@
           "expected_device_id": {
             "type": "string",
             "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
             "description": "device_id from this server system_status/workspace_list. Confirm the intended device before mutations."
           }
         },
@@ -1319,8 +1339,8 @@
           "idempotency_key",
           "expected_device_id"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -1427,7 +1447,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -1475,8 +1496,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": false,
@@ -1544,8 +1565,7 @@
               {
                 "type": "null"
               }
-            ],
-            "description": "Original raw-byte SHA-256 from a file read such as fs_read or fs_read_chunk."
+            ]
           },
           "idempotency_key": {
             "type": "string",
@@ -1555,6 +1575,7 @@
           "expected_device_id": {
             "type": "string",
             "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
             "description": "device_id from this server system_status/workspace_list. Confirm the intended device before mutations."
           }
         },
@@ -1566,8 +1587,8 @@
           "idempotency_key",
           "expected_device_id"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -1674,7 +1695,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -1722,8 +1744,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": false,
@@ -1757,8 +1779,8 @@
             "description": "Authorized workspace_id returned by workspace_list."
           },
           "include_archived": {
-            "type": "boolean",
-            "default": false
+            "default": false,
+            "type": "boolean"
           },
           "limit": {
             "type": "integer",
@@ -1770,8 +1792,8 @@
             "maxLength": 2048
           }
         },
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -1878,7 +1900,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -1926,8 +1949,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -1948,6 +1971,7 @@
           "session_id": {
             "type": "string",
             "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "description": "Local Codex session_id returned by codex_session_list."
           },
           "cursor": {
@@ -1965,15 +1989,15 @@
             "maximum": 65536
           },
           "include_tools": {
-            "type": "boolean",
-            "default": false
+            "default": false,
+            "type": "boolean"
           }
         },
         "required": [
           "session_id"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -2080,7 +2104,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -2128,8 +2153,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -2150,6 +2175,7 @@
           "session_id": {
             "type": "string",
             "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "description": "Local Codex session_id returned by codex_session_list."
           },
           "query": {
@@ -2172,16 +2198,16 @@
             "maximum": 65536
           },
           "include_tools": {
-            "type": "boolean",
-            "default": false
+            "default": false,
+            "type": "boolean"
           }
         },
         "required": [
           "session_id",
           "query"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -2288,7 +2314,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -2336,8 +2363,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -2358,6 +2385,7 @@
           "session_id": {
             "type": "string",
             "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "description": "Local Codex session_id returned by codex_session_list."
           },
           "limit": {
@@ -2374,8 +2402,8 @@
         "required": [
           "session_id"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -2482,7 +2510,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -2530,8 +2559,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -2549,8 +2578,8 @@
       "inputSchema": {
         "type": "object",
         "properties": {},
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -2657,7 +2686,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -2705,8 +2735,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -2731,8 +2761,8 @@
             "description": "Authorized workspace_id returned by workspace_list."
           }
         },
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -2839,7 +2869,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -2887,8 +2918,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -2916,8 +2947,8 @@
         "required": [
           "workspace_id"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -3024,7 +3055,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -3072,8 +3104,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -3098,11 +3130,11 @@
             "description": "Authorized workspace_id returned by workspace_list."
           },
           "path": {
+            "default": ".",
             "type": "string",
             "minLength": 1,
             "maxLength": 2048,
-            "description": "Path relative to the workspace; absolute paths and protected directories are rejected.",
-            "default": "."
+            "description": "Path relative to the workspace; absolute paths and protected directories are rejected."
           },
           "cursor": {
             "type": "string",
@@ -3117,8 +3149,8 @@
         "required": [
           "workspace_id"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -3225,7 +3257,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -3273,8 +3306,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -3308,15 +3341,15 @@
             "pattern": "^\\d+$"
           },
           "include_archived": {
-            "type": "boolean",
-            "default": false
+            "default": false,
+            "type": "boolean"
           }
         },
         "required": [
           "workspace_id"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -3423,7 +3456,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -3471,8 +3505,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -3515,8 +3549,8 @@
           "workspace_id",
           "session_key"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -3623,7 +3657,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -3671,8 +3706,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -3710,8 +3745,8 @@
         "required": [
           "workspace_id"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -3818,7 +3853,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -3866,8 +3902,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -3913,6 +3949,7 @@
           "expected_device_id": {
             "type": "string",
             "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
             "description": "device_id from this server system_status/workspace_list. Confirm the intended device before mutations."
           }
         },
@@ -3922,8 +3959,8 @@
           "idempotency_key",
           "expected_device_id"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -4030,7 +4067,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -4078,8 +4116,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": false,
@@ -4119,30 +4157,30 @@
             "maxLength": 8192
           },
           "completed": {
+            "maxItems": 50,
             "type": "array",
             "items": {
               "type": "string",
               "maxLength": 1024
-            },
-            "maxItems": 50
+            }
           },
           "next_steps": {
+            "maxItems": 50,
             "type": "array",
             "items": {
               "type": "string",
               "maxLength": 1024
-            },
-            "maxItems": 50
+            }
           },
           "important_files": {
+            "maxItems": 50,
             "type": "array",
             "items": {
               "type": "string",
               "minLength": 1,
               "maxLength": 2048,
               "description": "Path relative to the workspace; absolute paths and protected directories are rejected."
-            },
-            "maxItems": 50
+            }
           },
           "idempotency_key": {
             "type": "string",
@@ -4152,6 +4190,7 @@
           "expected_device_id": {
             "type": "string",
             "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
             "description": "device_id from this server system_status/workspace_list. Confirm the intended device before mutations."
           }
         },
@@ -4162,8 +4201,8 @@
           "idempotency_key",
           "expected_device_id"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -4270,7 +4309,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -4318,8 +4358,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": false,
@@ -4366,6 +4406,7 @@
           "expected_device_id": {
             "type": "string",
             "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
             "description": "device_id from this server system_status/workspace_list. Confirm the intended device before mutations."
           }
         },
@@ -4376,8 +4417,8 @@
           "idempotency_key",
           "expected_device_id"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -4484,7 +4525,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -4532,8 +4574,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": false,
@@ -4586,25 +4628,26 @@
           "session_id": {
             "type": "string",
             "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "description": "Local Codex session_id returned by codex_session_list."
           },
           "job_ids": {
+            "maxItems": 10,
             "type": "array",
             "items": {
               "type": "string",
               "pattern": "^[a-zA-Z0-9_.:-]{1,128}$"
-            },
-            "maxItems": 10
+            }
           },
           "tracked_paths": {
+            "maxItems": 20,
             "type": "array",
             "items": {
               "type": "string",
               "minLength": 1,
               "maxLength": 2048,
               "description": "Path relative to the workspace; absolute paths and protected directories are rejected."
-            },
-            "maxItems": 20
+            }
           },
           "status": {
             "type": "string",
@@ -4622,6 +4665,7 @@
           "expected_device_id": {
             "type": "string",
             "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
             "description": "device_id from this server system_status/workspace_list. Confirm the intended device before mutations."
           }
         },
@@ -4634,8 +4678,8 @@
           "idempotency_key",
           "expected_device_id"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -4742,7 +4786,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -4790,8 +4835,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": false,
@@ -4818,11 +4863,13 @@
           "task_id": {
             "type": "string",
             "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "description": "Independent WebCodex task_id returned by task_create or task_list."
           },
           "expected_revision": {
             "type": "integer",
-            "exclusiveMinimum": 0
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
           },
           "title": {
             "type": "string",
@@ -4852,25 +4899,26 @@
           "session_id": {
             "type": "string",
             "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "description": "Local Codex session_id returned by codex_session_list."
           },
           "job_ids": {
+            "maxItems": 10,
             "type": "array",
             "items": {
               "type": "string",
               "pattern": "^[a-zA-Z0-9_.:-]{1,128}$"
-            },
-            "maxItems": 10
+            }
           },
           "tracked_paths": {
+            "maxItems": 20,
             "type": "array",
             "items": {
               "type": "string",
               "minLength": 1,
               "maxLength": 2048,
               "description": "Path relative to the workspace; absolute paths and protected directories are rejected."
-            },
-            "maxItems": 20
+            }
           },
           "status": {
             "type": "string",
@@ -4888,6 +4936,7 @@
           "expected_device_id": {
             "type": "string",
             "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
             "description": "device_id from this server system_status/workspace_list. Confirm the intended device before mutations."
           }
         },
@@ -4901,8 +4950,8 @@
           "idempotency_key",
           "expected_device_id"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -5009,7 +5058,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -5057,8 +5107,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": false,
@@ -5089,14 +5139,15 @@
           },
           "offset": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "maximum": 9007199254740991
           }
         },
         "required": [
           "workspace_id"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -5203,7 +5254,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -5251,8 +5303,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -5279,11 +5331,13 @@
           "task_id": {
             "type": "string",
             "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "description": "Independent WebCodex task_id returned by task_create or task_list."
           },
           "revision": {
             "type": "integer",
-            "exclusiveMinimum": 0
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
           },
           "cursor": {
             "type": "string",
@@ -5299,8 +5353,8 @@
           "workspace_id",
           "task_id"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -5407,7 +5461,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -5455,8 +5510,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -5483,11 +5538,13 @@
           "task_id": {
             "type": "string",
             "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "description": "Independent WebCodex task_id returned by task_create or task_list."
           },
           "revision": {
             "type": "integer",
-            "exclusiveMinimum": 0
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
           },
           "expected_sha256": {
             "anyOf": [
@@ -5499,8 +5556,7 @@
               {
                 "type": "null"
               }
-            ],
-            "description": "Original raw-byte SHA-256 from a file read such as fs_read or fs_read_chunk."
+            ]
           },
           "idempotency_key": {
             "type": "string",
@@ -5510,6 +5566,7 @@
           "expected_device_id": {
             "type": "string",
             "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
             "description": "device_id from this server system_status/workspace_list. Confirm the intended device before mutations."
           }
         },
@@ -5520,8 +5577,8 @@
           "idempotency_key",
           "expected_device_id"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -5628,7 +5685,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -5676,8 +5734,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": false,
@@ -5703,18 +5761,20 @@
           },
           "start_line": {
             "type": "integer",
-            "exclusiveMinimum": 0
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
           },
           "end_line": {
             "type": "integer",
-            "exclusiveMinimum": 0
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
           }
         },
         "required": [
           "workspace_id"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -5821,7 +5881,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -5869,8 +5930,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -5917,15 +5978,16 @@
           "session_id": {
             "type": "string",
             "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "description": "Local Codex session_id returned by codex_session_list."
           },
           "job_ids": {
+            "maxItems": 10,
             "type": "array",
             "items": {
               "type": "string",
               "pattern": "^[a-zA-Z0-9_.:-]{1,128}$"
-            },
-            "maxItems": 10
+            }
           },
           "expected_sha256": {
             "anyOf": [
@@ -5937,8 +5999,7 @@
               {
                 "type": "null"
               }
-            ],
-            "description": "Original raw-byte SHA-256 from a file read such as fs_read or fs_read_chunk."
+            ]
           },
           "idempotency_key": {
             "type": "string",
@@ -5948,6 +6009,7 @@
           "expected_device_id": {
             "type": "string",
             "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
             "description": "device_id from this server system_status/workspace_list. Confirm the intended device before mutations."
           }
         },
@@ -5960,8 +6022,8 @@
           "idempotency_key",
           "expected_device_id"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -6068,7 +6130,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -6116,8 +6179,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": false,
@@ -6142,15 +6205,16 @@
             "description": "Authorized workspace_id returned by workspace_list."
           },
           "path": {
+            "default": ".",
             "type": "string",
             "minLength": 1,
             "maxLength": 2048,
-            "description": "Path relative to the workspace; absolute paths and protected directories are rejected.",
-            "default": "."
+            "description": "Path relative to the workspace; absolute paths and protected directories are rejected."
           },
           "cursor": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "maximum": 9007199254740991
           },
           "limit": {
             "type": "integer",
@@ -6161,8 +6225,8 @@
         "required": [
           "workspace_id"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -6269,7 +6333,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -6317,8 +6382,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -6353,8 +6418,8 @@
           "workspace_id",
           "path"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -6461,7 +6526,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -6509,8 +6575,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -6542,19 +6608,21 @@
           },
           "start_line": {
             "type": "integer",
-            "exclusiveMinimum": 0
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
           },
           "end_line": {
             "type": "integer",
-            "exclusiveMinimum": 0
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
           }
         },
         "required": [
           "workspace_id",
           "path"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -6661,7 +6729,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -6709,8 +6778,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -6754,8 +6823,8 @@
           "workspace_id",
           "path"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -6862,7 +6931,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -6910,8 +6980,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -6936,6 +7006,8 @@
             "description": "Authorized workspace_id returned by workspace_list."
           },
           "files": {
+            "minItems": 1,
+            "maxItems": 16,
             "type": "array",
             "items": {
               "type": "object",
@@ -6948,20 +7020,20 @@
                 },
                 "start_line": {
                   "type": "integer",
-                  "exclusiveMinimum": 0
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
                 },
                 "end_line": {
                   "type": "integer",
-                  "exclusiveMinimum": 0
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
                 }
               },
               "required": [
                 "path"
               ],
               "additionalProperties": false
-            },
-            "minItems": 1,
-            "maxItems": 16
+            }
           },
           "max_total_bytes": {
             "type": "integer",
@@ -6973,8 +7045,8 @@
           "workspace_id",
           "files"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -7081,7 +7153,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -7129,8 +7202,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -7155,9 +7228,11 @@
             "description": "Authorized workspace_id returned by workspace_list."
           },
           "changes": {
+            "minItems": 1,
+            "maxItems": 20,
             "type": "array",
             "items": {
-              "anyOf": [
+              "oneOf": [
                 {
                   "type": "object",
                   "properties": {
@@ -7185,8 +7260,7 @@
                         {
                           "type": "null"
                         }
-                      ],
-                      "description": "Original raw-byte SHA-256 from a file read such as fs_read or fs_read_chunk."
+                      ]
                     }
                   },
                   "required": [
@@ -7205,14 +7279,19 @@
                       "const": "patch"
                     },
                     "path": {
-                      "$ref": "#/properties/changes/items/anyOf/0/properties/path"
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2048,
+                      "description": "Path relative to the workspace; absolute paths and protected directories are rejected."
                     },
                     "patch": {
                       "type": "string",
                       "maxLength": 2097152
                     },
                     "expected_sha256": {
-                      "$ref": "#/properties/changes/items/anyOf/0/properties/expected_sha256/anyOf/0"
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$",
+                      "description": "Original raw-byte SHA-256 from a file read such as fs_read or fs_read_chunk."
                     }
                   },
                   "required": [
@@ -7231,10 +7310,15 @@
                       "const": "delete"
                     },
                     "path": {
-                      "$ref": "#/properties/changes/items/anyOf/0/properties/path"
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2048,
+                      "description": "Path relative to the workspace; absolute paths and protected directories are rejected."
                     },
                     "expected_sha256": {
-                      "$ref": "#/properties/changes/items/anyOf/0/properties/expected_sha256/anyOf/0"
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$",
+                      "description": "Original raw-byte SHA-256 from a file read such as fs_read or fs_read_chunk."
                     }
                   },
                   "required": [
@@ -7252,7 +7336,10 @@
                       "const": "move"
                     },
                     "path": {
-                      "$ref": "#/properties/changes/items/anyOf/0/properties/path"
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2048,
+                      "description": "Path relative to the workspace; absolute paths and protected directories are rejected."
                     },
                     "to": {
                       "type": "string",
@@ -7261,7 +7348,9 @@
                       "description": "Unused destination path in the same workspace; its parent must exist."
                     },
                     "expected_sha256": {
-                      "$ref": "#/properties/changes/items/anyOf/0/properties/expected_sha256/anyOf/0"
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$",
+                      "description": "Original raw-byte SHA-256 from a file read such as fs_read or fs_read_chunk."
                     }
                   },
                   "required": [
@@ -7280,7 +7369,10 @@
                       "const": "copy"
                     },
                     "path": {
-                      "$ref": "#/properties/changes/items/anyOf/0/properties/path"
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2048,
+                      "description": "Path relative to the workspace; absolute paths and protected directories are rejected."
                     },
                     "to": {
                       "type": "string",
@@ -7289,7 +7381,9 @@
                       "description": "Unused destination path in the same workspace; its parent must exist."
                     },
                     "expected_sha256": {
-                      "$ref": "#/properties/changes/items/anyOf/0/properties/expected_sha256/anyOf/0"
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$",
+                      "description": "Original raw-byte SHA-256 from a file read such as fs_read or fs_read_chunk."
                     }
                   },
                   "required": [
@@ -7301,9 +7395,7 @@
                   "additionalProperties": false
                 }
               ]
-            },
-            "minItems": 1,
-            "maxItems": 20
+            }
           },
           "max_bytes": {
             "type": "integer",
@@ -7315,8 +7407,8 @@
           "workspace_id",
           "changes"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -7423,7 +7515,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -7471,8 +7564,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -7497,9 +7590,11 @@
             "description": "Authorized workspace_id returned by workspace_list."
           },
           "changes": {
+            "minItems": 1,
+            "maxItems": 20,
             "type": "array",
             "items": {
-              "anyOf": [
+              "oneOf": [
                 {
                   "type": "object",
                   "properties": {
@@ -7527,8 +7622,7 @@
                         {
                           "type": "null"
                         }
-                      ],
-                      "description": "Original raw-byte SHA-256 from a file read such as fs_read or fs_read_chunk."
+                      ]
                     }
                   },
                   "required": [
@@ -7547,14 +7641,19 @@
                       "const": "patch"
                     },
                     "path": {
-                      "$ref": "#/properties/changes/items/anyOf/0/properties/path"
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2048,
+                      "description": "Path relative to the workspace; absolute paths and protected directories are rejected."
                     },
                     "patch": {
                       "type": "string",
                       "maxLength": 2097152
                     },
                     "expected_sha256": {
-                      "$ref": "#/properties/changes/items/anyOf/0/properties/expected_sha256/anyOf/0"
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$",
+                      "description": "Original raw-byte SHA-256 from a file read such as fs_read or fs_read_chunk."
                     }
                   },
                   "required": [
@@ -7573,10 +7672,15 @@
                       "const": "delete"
                     },
                     "path": {
-                      "$ref": "#/properties/changes/items/anyOf/0/properties/path"
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2048,
+                      "description": "Path relative to the workspace; absolute paths and protected directories are rejected."
                     },
                     "expected_sha256": {
-                      "$ref": "#/properties/changes/items/anyOf/0/properties/expected_sha256/anyOf/0"
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$",
+                      "description": "Original raw-byte SHA-256 from a file read such as fs_read or fs_read_chunk."
                     }
                   },
                   "required": [
@@ -7594,7 +7698,10 @@
                       "const": "move"
                     },
                     "path": {
-                      "$ref": "#/properties/changes/items/anyOf/0/properties/path"
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2048,
+                      "description": "Path relative to the workspace; absolute paths and protected directories are rejected."
                     },
                     "to": {
                       "type": "string",
@@ -7603,7 +7710,9 @@
                       "description": "Unused destination path in the same workspace; its parent must exist."
                     },
                     "expected_sha256": {
-                      "$ref": "#/properties/changes/items/anyOf/0/properties/expected_sha256/anyOf/0"
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$",
+                      "description": "Original raw-byte SHA-256 from a file read such as fs_read or fs_read_chunk."
                     }
                   },
                   "required": [
@@ -7622,7 +7731,10 @@
                       "const": "copy"
                     },
                     "path": {
-                      "$ref": "#/properties/changes/items/anyOf/0/properties/path"
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2048,
+                      "description": "Path relative to the workspace; absolute paths and protected directories are rejected."
                     },
                     "to": {
                       "type": "string",
@@ -7631,7 +7743,9 @@
                       "description": "Unused destination path in the same workspace; its parent must exist."
                     },
                     "expected_sha256": {
-                      "$ref": "#/properties/changes/items/anyOf/0/properties/expected_sha256/anyOf/0"
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$",
+                      "description": "Original raw-byte SHA-256 from a file read such as fs_read or fs_read_chunk."
                     }
                   },
                   "required": [
@@ -7643,12 +7757,12 @@
                   "additionalProperties": false
                 }
               ]
-            },
-            "minItems": 1,
-            "maxItems": 20
+            }
           },
           "expected_plan_sha256": {
-            "$ref": "#/properties/changes/items/anyOf/0/properties/expected_sha256/anyOf/0"
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "description": "Original raw-byte SHA-256 from a file read such as fs_read or fs_read_chunk."
           },
           "idempotency_key": {
             "type": "string",
@@ -7658,6 +7772,7 @@
           "expected_device_id": {
             "type": "string",
             "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
             "description": "device_id from this server system_status/workspace_list. Confirm the intended device before mutations."
           }
         },
@@ -7668,8 +7783,8 @@
           "idempotency_key",
           "expected_device_id"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -7776,7 +7891,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -7824,8 +7940,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": false,
@@ -7859,8 +7975,8 @@
           "workspace_id",
           "idempotency_key"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -7967,7 +8083,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -8015,8 +8132,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -8046,19 +8163,19 @@
             "maxLength": 2048
           },
           "path": {
+            "default": ".",
             "type": "string",
             "minLength": 1,
             "maxLength": 2048,
-            "description": "Path relative to the workspace; absolute paths and protected directories are rejected.",
-            "default": "."
+            "description": "Path relative to the workspace; absolute paths and protected directories are rejected."
           },
           "regex": {
-            "type": "boolean",
-            "default": false
+            "default": false,
+            "type": "boolean"
           },
           "case_sensitive": {
-            "type": "boolean",
-            "default": false
+            "default": false,
+            "type": "boolean"
           },
           "max_results": {
             "type": "integer",
@@ -8070,8 +8187,8 @@
           "workspace_id",
           "query"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -8178,7 +8295,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -8226,8 +8344,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -8271,8 +8389,7 @@
               {
                 "type": "null"
               }
-            ],
-            "description": "Original raw-byte SHA-256 from a file read such as fs_read or fs_read_chunk."
+            ]
           },
           "idempotency_key": {
             "type": "string",
@@ -8282,6 +8399,7 @@
           "expected_device_id": {
             "type": "string",
             "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
             "description": "device_id from this server system_status/workspace_list. Confirm the intended device before mutations."
           }
         },
@@ -8293,8 +8411,8 @@
           "idempotency_key",
           "expected_device_id"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -8401,7 +8519,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -8449,8 +8568,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": false,
@@ -8488,6 +8607,7 @@
           "expected_device_id": {
             "type": "string",
             "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
             "description": "device_id from this server system_status/workspace_list. Confirm the intended device before mutations."
           }
         },
@@ -8497,8 +8617,8 @@
           "idempotency_key",
           "expected_device_id"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -8605,7 +8725,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -8653,8 +8774,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": false,
@@ -8699,12 +8820,13 @@
             "description": "Unique operation ID. Reuse only for an identical retry."
           },
           "dry_run": {
-            "type": "boolean",
-            "default": false
+            "default": false,
+            "type": "boolean"
           },
           "expected_device_id": {
             "type": "string",
             "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
             "description": "device_id from this server system_status/workspace_list. Confirm the intended device before mutations."
           }
         },
@@ -8716,8 +8838,8 @@
           "idempotency_key",
           "expected_device_id"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -8824,7 +8946,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -8872,8 +8995,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": false,
@@ -8904,14 +9027,15 @@
           },
           "cursor": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "maximum": 9007199254740991
           }
         },
         "required": [
           "workspace_id"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -9018,7 +9142,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -9066,8 +9191,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -9111,8 +9236,8 @@
           "workspace_id",
           "change_id"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -9219,7 +9344,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -9267,8 +9393,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -9307,8 +9433,7 @@
               {
                 "type": "null"
               }
-            ],
-            "description": "Original raw-byte SHA-256 from a file read such as fs_read or fs_read_chunk."
+            ]
           },
           "idempotency_key": {
             "type": "string",
@@ -9318,6 +9443,7 @@
           "expected_device_id": {
             "type": "string",
             "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
             "description": "device_id from this server system_status/workspace_list. Confirm the intended device before mutations."
           }
         },
@@ -9328,8 +9454,8 @@
           "idempotency_key",
           "expected_device_id"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -9436,7 +9562,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -9484,8 +9611,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": false,
@@ -9513,8 +9640,8 @@
         "required": [
           "workspace_id"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -9621,7 +9748,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -9669,8 +9797,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -9695,15 +9823,15 @@
             "description": "Authorized workspace_id returned by workspace_list."
           },
           "staged": {
-            "type": "boolean",
-            "default": false
+            "default": false,
+            "type": "boolean"
           }
         },
         "required": [
           "workspace_id"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -9810,7 +9938,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -9858,8 +9987,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -9889,20 +10018,20 @@
             "maxLength": 4096
           },
           "args": {
+            "default": [],
+            "maxItems": 128,
             "type": "array",
             "items": {
               "type": "string",
               "maxLength": 8192
-            },
-            "maxItems": 128,
-            "default": []
+            }
           },
           "cwd": {
+            "default": ".",
             "type": "string",
             "minLength": 1,
             "maxLength": 2048,
-            "description": "Path relative to the workspace; absolute paths and protected directories are rejected.",
-            "default": "."
+            "description": "Path relative to the workspace; absolute paths and protected directories are rejected."
           },
           "timeout_ms": {
             "type": "integer",
@@ -9910,12 +10039,12 @@
             "maximum": 86400000
           },
           "stdin": {
+            "default": "closed",
             "type": "string",
             "enum": [
               "closed",
               "pipe"
-            ],
-            "default": "closed"
+            ]
           },
           "idempotency_key": {
             "type": "string",
@@ -9925,6 +10054,7 @@
           "expected_device_id": {
             "type": "string",
             "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
             "description": "device_id from this server system_status/workspace_list. Confirm the intended device before mutations."
           }
         },
@@ -9934,8 +10064,8 @@
           "idempotency_key",
           "expected_device_id"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -10042,7 +10172,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -10090,8 +10221,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": false,
@@ -10136,8 +10267,8 @@
           "remote_id",
           "probe"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -10244,7 +10375,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -10292,8 +10424,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -10337,6 +10469,7 @@
           "expected_device_id": {
             "type": "string",
             "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
             "description": "device_id from this server system_status/workspace_list. Confirm the intended device before mutations."
           }
         },
@@ -10346,8 +10479,8 @@
           "idempotency_key",
           "expected_device_id"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -10454,7 +10587,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -10502,8 +10636,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": false,
@@ -10533,23 +10667,24 @@
             "maxLength": 128
           },
           "cursor": {
+            "default": 0,
             "type": "integer",
             "minimum": 0,
-            "default": 0
+            "maximum": 9007199254740991
           },
           "max_bytes": {
+            "default": 16384,
             "type": "integer",
             "minimum": 4,
-            "maximum": 65536,
-            "default": 16384
+            "maximum": 65536
           }
         },
         "required": [
           "workspace_id",
           "job_id"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -10656,7 +10791,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -10704,8 +10840,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -10738,8 +10874,8 @@
         "required": [
           "workspace_id"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -10846,7 +10982,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -10894,8 +11031,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -10926,7 +11063,8 @@
           },
           "cursor": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "maximum": 9007199254740991
           },
           "max_bytes": {
             "type": "integer",
@@ -10943,8 +11081,8 @@
           "workspace_id",
           "job_id"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -11051,7 +11189,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -11099,8 +11238,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -11147,8 +11286,8 @@
           "workspace_id",
           "job_id"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -11255,7 +11394,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -11303,8 +11443,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -11336,6 +11476,7 @@
           "expected_device_id": {
             "type": "string",
             "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
             "description": "device_id from this server system_status/workspace_list. Confirm the intended device before mutations."
           }
         },
@@ -11344,8 +11485,8 @@
           "job_id",
           "expected_device_id"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -11452,7 +11593,8 @@
               },
               "tool_calls_since_commit": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "last_activity_at": {
                 "type": [
@@ -11500,8 +11642,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": false,
@@ -11535,6 +11677,7 @@
           "expected_device_id": {
             "type": "string",
             "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
             "description": "Intended device_id from system_status; required for local file bytes."
           }
         },
@@ -11543,8 +11686,8 @@
           "path",
           "expected_device_id"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -11589,11 +11732,13 @@
               "max_upload_bytes": {
                 "type": "integer",
                 "exclusiveMinimum": 0,
+                "maximum": 9007199254740991,
                 "description": "Component upload policy only; does not raise local read limits or prove host acceptance."
               },
               "inline_max_bytes": {
                 "type": "integer",
                 "exclusiveMinimum": 0,
+                "maximum": 9007199254740991,
                 "description": "Configured local inline original-byte read limit."
               },
               "max_upload_bytes_scope": {
@@ -11602,11 +11747,13 @@
               },
               "snapshot_cache_max_bytes": {
                 "type": "integer",
-                "exclusiveMinimum": 0
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
               },
               "effective_local_file_max_bytes": {
                 "type": "integer",
                 "exclusiveMinimum": 0,
+                "maximum": 9007199254740991,
                 "description": "Local component single-file maximum with no occupied snapshots: minimum of inline, upload policy and cache limits."
               },
               "effective_local_file_limit_scope": {
@@ -11683,7 +11830,8 @@
               },
               "delivery_id": {
                 "type": "string",
-                "format": "uuid"
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
               },
               "path": {
                 "type": "string"
@@ -11693,7 +11841,8 @@
               },
               "size_bytes": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "sha256": {
                 "type": "string"
@@ -11779,8 +11928,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -11793,13 +11942,13 @@
       },
       "_meta": {
         "ui": {
-          "resourceUri": "ui://webcodex/file-feasibility-0.16.0-preview.18.html",
+          "resourceUri": "ui://webcodex/file-feasibility-0.16.0-preview.19.html",
           "visibility": [
             "model",
             "app"
           ]
         },
-        "openai/outputTemplate": "ui://webcodex/file-feasibility-0.16.0-preview.18.html",
+        "openai/outputTemplate": "ui://webcodex/file-feasibility-0.16.0-preview.19.html",
         "openai/widgetAccessible": true,
         "openai/toolInvocation/invoking": "Preparing original file",
         "openai/toolInvocation/invoked": "Original file ready in component"
@@ -11827,11 +11976,12 @@
           "expected_device_id": {
             "type": "string",
             "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
             "description": "Intended device_id from system_status; required for local file bytes."
           }
         },
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -11876,11 +12026,13 @@
               "max_upload_bytes": {
                 "type": "integer",
                 "exclusiveMinimum": 0,
+                "maximum": 9007199254740991,
                 "description": "Component upload policy only; does not raise local read limits or prove host acceptance."
               },
               "inline_max_bytes": {
                 "type": "integer",
                 "exclusiveMinimum": 0,
+                "maximum": 9007199254740991,
                 "description": "Configured local inline original-byte read limit."
               },
               "max_upload_bytes_scope": {
@@ -11889,11 +12041,13 @@
               },
               "snapshot_cache_max_bytes": {
                 "type": "integer",
-                "exclusiveMinimum": 0
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
               },
               "effective_local_file_max_bytes": {
                 "type": "integer",
                 "exclusiveMinimum": 0,
+                "maximum": 9007199254740991,
                 "description": "Local component single-file maximum with no occupied snapshots: minimum of inline, upload policy and cache limits."
               },
               "effective_local_file_limit_scope": {
@@ -11970,7 +12124,8 @@
               },
               "delivery_id": {
                 "type": "string",
-                "format": "uuid"
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
               },
               "path": {
                 "type": "string"
@@ -11980,7 +12135,8 @@
               },
               "size_bytes": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "sha256": {
                 "type": "string"
@@ -12066,8 +12222,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -12080,13 +12236,13 @@
       },
       "_meta": {
         "ui": {
-          "resourceUri": "ui://webcodex/file-feasibility-0.16.0-preview.18.html",
+          "resourceUri": "ui://webcodex/file-feasibility-0.16.0-preview.19.html",
           "visibility": [
             "model",
             "app"
           ]
         },
-        "openai/outputTemplate": "ui://webcodex/file-feasibility-0.16.0-preview.18.html",
+        "openai/outputTemplate": "ui://webcodex/file-feasibility-0.16.0-preview.19.html",
         "openai/widgetAccessible": true,
         "openai/toolInvocation/invoking": "Preparing file upload check",
         "openai/toolInvocation/invoked": "Check upload support in the component"
@@ -12105,11 +12261,13 @@
           },
           "expected_device_id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
           },
           "offset": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "maximum": 9007199254740991
           }
         },
         "required": [
@@ -12117,8 +12275,8 @@
           "expected_device_id",
           "offset"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -12202,8 +12360,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -12237,15 +12395,16 @@
           },
           "expected_device_id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
           }
         },
         "required": [
           "ticket_id",
           "expected_device_id"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -12329,8 +12488,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -12357,8 +12516,8 @@
       "inputSchema": {
         "type": "object",
         "properties": {},
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -12442,8 +12601,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -12456,13 +12615,13 @@
       },
       "_meta": {
         "ui": {
-          "resourceUri": "ui://webcodex/reading-relay-0.16.0-preview.18.html",
+          "resourceUri": "ui://webcodex/reading-relay-0.16.0-preview.19.html",
           "visibility": [
             "model",
             "app"
           ]
         },
-        "openai/outputTemplate": "ui://webcodex/reading-relay-0.16.0-preview.18.html",
+        "openai/outputTemplate": "ui://webcodex/reading-relay-0.16.0-preview.19.html",
         "openai/widgetAccessible": true,
         "openai/toolInvocation/invoking": "Preparing content relay check",
         "openai/toolInvocation/invoked": "Component prepared; content not yet returned"
@@ -12476,14 +12635,15 @@
         "properties": {
           "relay_id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           }
         },
         "required": [
           "relay_id"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -12567,8 +12727,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -12588,7 +12748,8 @@
         "properties": {
           "relay_id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           },
           "ticket": {
             "type": "string",
@@ -12599,8 +12760,8 @@
           "relay_id",
           "ticket"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -12684,8 +12845,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -12714,7 +12875,8 @@
         "properties": {
           "relay_id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           },
           "ticket": {
             "type": "string",
@@ -12722,7 +12884,8 @@
           },
           "request_id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           },
           "text": {
             "type": "string",
@@ -12736,8 +12899,8 @@
           "request_id",
           "text"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -12821,8 +12984,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -12858,6 +13021,7 @@
           "expected_device_id": {
             "type": "string",
             "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
             "description": "Intended device_id from system_status."
           },
           "path": {
@@ -12872,8 +13036,8 @@
           "expected_device_id",
           "path"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -12957,8 +13121,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -12971,13 +13135,13 @@
       },
       "_meta": {
         "ui": {
-          "resourceUri": "ui://webcodex/document-0.16.0-preview.18.html",
+          "resourceUri": "ui://webcodex/document-0.16.0-preview.19.html",
           "visibility": [
             "model",
             "app"
           ]
         },
-        "openai/outputTemplate": "ui://webcodex/document-0.16.0-preview.18.html",
+        "openai/outputTemplate": "ui://webcodex/document-0.16.0-preview.19.html",
         "openai/widgetAccessible": true,
         "openai/toolInvocation/invoking": "Preparing original PDF for reading",
         "openai/toolInvocation/invoked": "PDF prepared; page text pending"
@@ -12991,7 +13155,8 @@
         "properties": {
           "document_id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           },
           "workspace_id": {
             "type": "string",
@@ -13002,6 +13167,7 @@
           "expected_device_id": {
             "type": "string",
             "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
             "description": "Intended device_id from system_status."
           },
           "start_page": {
@@ -13020,8 +13186,8 @@
           "workspace_id",
           "expected_device_id"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -13105,8 +13271,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -13126,11 +13292,13 @@
         "properties": {
           "document_id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           },
           "expected_device_id": {
             "type": "string",
             "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
             "description": "Intended device_id from system_status."
           },
           "ticket": {
@@ -13143,8 +13311,8 @@
           "expected_device_id",
           "ticket"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -13228,8 +13396,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -13258,11 +13426,13 @@
         "properties": {
           "document_id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           },
           "expected_device_id": {
             "type": "string",
             "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
             "description": "Intended device_id from system_status."
           },
           "ticket": {
@@ -13271,7 +13441,8 @@
           },
           "request_id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           },
           "sha256": {
             "type": "string",
@@ -13283,6 +13454,7 @@
             "maximum": 2000
           },
           "pages": {
+            "maxItems": 5,
             "type": "array",
             "items": {
               "type": "object",
@@ -13314,8 +13486,7 @@
                 "text_layer"
               ],
               "additionalProperties": false
-            },
-            "maxItems": 5
+            }
           },
           "error_code": {
             "type": "string",
@@ -13416,8 +13587,8 @@
           "request_id",
           "sha256"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -13501,8 +13672,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -13531,11 +13702,13 @@
         "properties": {
           "document_id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           },
           "expected_device_id": {
             "type": "string",
             "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
             "description": "Intended device_id from system_status."
           },
           "ticket": {
@@ -13544,7 +13717,8 @@
           },
           "offset": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "maximum": 9007199254740991
           }
         },
         "required": [
@@ -13553,8 +13727,8 @@
           "ticket",
           "offset"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -13638,8 +13812,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -13668,11 +13842,13 @@
         "properties": {
           "document_id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           },
           "expected_device_id": {
             "type": "string",
             "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
             "description": "Intended device_id from system_status."
           },
           "ticket": {
@@ -13694,7 +13870,8 @@
           },
           "offset": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "maximum": 9007199254740991
           }
         },
         "required": [
@@ -13705,8 +13882,8 @@
           "filename",
           "offset"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -13790,8 +13967,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -13829,10 +14006,10 @@
             "maxLength": 2048
           },
           "file_id": {
+            "description": "Actual host file identifier for this generated artifact, from its tool file reference. Not sandbox:/, a filename or a prior source attachment.",
             "type": "string",
             "minLength": 1,
-            "maxLength": 512,
-            "description": "Actual host file identifier for this generated artifact, from its tool file reference. Not sandbox:/, a filename or a prior source attachment."
+            "maxLength": 512
           },
           "file": {
             "type": "object",
@@ -13874,7 +14051,8 @@
           "expected_sha256": {
             "anyOf": [
               {
-                "$ref": "#/properties/content_sha256"
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
               },
               {
                 "type": "null"
@@ -13888,6 +14066,7 @@
           "expected_device_id": {
             "type": "string",
             "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
             "description": "Intended device_id from system_status; required for every save request and status query."
           }
         },
@@ -13900,8 +14079,8 @@
           "idempotency_key",
           "expected_device_id"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -13985,8 +14164,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": false,
@@ -13999,13 +14178,13 @@
       },
       "_meta": {
         "ui": {
-          "resourceUri": "ui://webcodex/file-save-0.16.0-preview.18.html",
+          "resourceUri": "ui://webcodex/file-save-0.16.0-preview.19.html",
           "visibility": [
             "model",
             "app"
           ]
         },
-        "openai/outputTemplate": "ui://webcodex/file-save-0.16.0-preview.18.html",
+        "openai/outputTemplate": "ui://webcodex/file-save-0.16.0-preview.19.html",
         "openai/widgetAccessible": true,
         "openai/fileParams": [
           "file"
@@ -14032,6 +14211,7 @@
           "expected_device_id": {
             "type": "string",
             "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
             "description": "Intended device_id from system_status; required for every save request and status query."
           }
         },
@@ -14040,8 +14220,8 @@
           "idempotency_key",
           "expected_device_id"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -14125,8 +14305,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": true,
@@ -14156,6 +14336,7 @@
           "expected_device_id": {
             "type": "string",
             "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
             "description": "Intended device_id from system_status; required for every save request and status query."
           }
         },
@@ -14164,8 +14345,8 @@
           "download_url",
           "expected_device_id"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -14249,8 +14430,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": false,
@@ -14293,6 +14474,7 @@
           "expected_device_id": {
             "type": "string",
             "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
             "description": "Intended device_id from system_status; required for every save request and status query."
           }
         },
@@ -14301,8 +14483,8 @@
           "error_code",
           "expected_device_id"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -14386,8 +14568,8 @@
           "ok",
           "source"
         ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
       },
       "annotations": {
         "readOnlyHint": false,

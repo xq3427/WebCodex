@@ -76,6 +76,31 @@ test('v2 TOML stdio requires device ID before mutation and protects unified cred
   assert.equal(diagnostics.includes(secret),false);assert.equal(diagnostics.includes(f.raw.http.bearerToken),false);
 });
 
+test('legacy GUIDs survive TOML startup and MCP device checks, including retries',async t=>{
+  const f=await fixture(t,'toml');
+  f.raw.device.id='abcdef00-abc1-fed2-1234-abcdef012345';
+  f.raw.workspaces[0].uid='11111111-1111-1111-1111-111111111111';
+  await writeFile(f.configPath,serializeConfig(f.raw,'toml'));
+  const client=new Client({name:'v2-legacy-guid-test',version:'1'});
+  try{
+    await client.connect(new StdioClientTransport({command:process.execPath,args:[cli,'serve','--config',f.configPath],stderr:'pipe'}));
+    await exercise(client,f);
+    const {tools}=await client.listTools();
+    for(const tool of tools){
+      const properties=tool.inputSchema.properties as Record<string,{pattern?:string}>;
+      if(properties.expected_device_id){
+        const pattern=properties.expected_device_id.pattern;
+        assert.ok(pattern,tool.name);assert.match(f.raw.device.id,new RegExp(pattern),tool.name);
+        assert.doesNotMatch('invalid-device-id',new RegExp(pattern),tool.name);
+      }
+      for(const field of ['task_id','document_id','session_id','request_id','delivery_id','relay_id']){
+        const pattern=properties[field]?.pattern;
+        if(pattern)assert.doesNotMatch(f.raw.device.id,new RegExp(pattern),tool.name+' '+field);
+      }
+    }
+  }finally{await client.close();}
+});
+
 test('v2 JSON HTTP uses configured token and same device checks; services do not retain secrets',async t=>{
   const f=await fixture(t,'json');const app=new App(f.config);
   assert.equal(app.ctx.config.tunnel?.apiKey,'');assert.equal(app.ctx.config.http.bearerToken,'');

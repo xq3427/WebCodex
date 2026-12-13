@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import test from 'node:test';
-import { forbiddenPath, isReviewedSyntheticPdf, localLinks, scanText } from './audit-repository.mjs';
+import { forbiddenPath, isReviewedSyntheticPdf, localLinks, readCandidate, scanText } from './audit-repository.mjs';
 
 test('flags credential-like material but never returns the matched bytes', () => {
   const credential = 'sk-' + 'x'.repeat(40);
@@ -56,4 +60,59 @@ test('binary exemption accepts only the reviewed synthetic PDF bytes', () => {
   changed[changed.length - 1] ^= 1;
   assert.equal(isReviewedSyntheticPdf(changed), false);
   assert.equal(isReviewedSyntheticPdf(Buffer.concat([reviewed, Buffer.from('\nextra content')])), false);
+});
+
+test('candidate inspection and read failures use safe fixed findings without exception contents', () => {
+  const secret = 'synthetic-sensitive-error-details';
+  const ordinary = { size: 12, isFile: () => true, isSymbolicLink: () => false };
+  for (const code of ['EACCES', 'EBUSY', 'EPERM', 'EIO']) {
+    for (const phase of ['stat', 'read']) {
+      const denied = () => { throw Object.assign(new Error(secret), { code, path: secret }); };
+      const result = readCandidate('synthetic-candidate.txt', {
+        lstatSync: phase === 'stat' ? denied : () => ordinary,
+        readFileSync: denied,
+      });
+      assert.deepEqual(result, { rule: 'unreadable-candidate' });
+      assert.ok(!JSON.stringify(result).includes(secret));
+    }
+  }
+  assert.deepEqual(readCandidate('removed.txt', { lstatSync: () => { throw Object.assign(new Error(secret), { code: 'ENOENT' }); } }), { rule: 'missing-candidate' });
+  assert.deepEqual(readCandidate('raced.txt', { lstatSync: () => ordinary, readFileSync: () => { throw Object.assign(new Error(secret), { code: 'ENOENT' }); } }), { rule: 'missing-candidate' });
+  const bytes = Buffer.from('safe fixture');
+  assert.deepEqual(readCandidate('readable.txt', { lstatSync: () => ordinary, readFileSync: () => bytes }), { bytes });
+});
+
+test('audit CLI fails closed with a safe finding for locked candidates including metadata', t => {
+  const parent = realpathSync(tmpdir());
+  const directory = mkdtempSync(path.join(parent, 'webcodex-audit-fixture-'));
+  t.after(() => {
+    const resolved = realpathSync(directory);
+    assert.equal(path.dirname(resolved), parent);
+    assert.ok(path.basename(resolved).startsWith('webcodex-audit-fixture-'));
+    rmSync(resolved, { recursive: true, force: true });
+  });
+  mkdirSync(path.join(directory, 'scripts'));
+  mkdirSync(path.join(directory, 'src'));
+  mkdirSync(path.join(directory, 'docs'));
+  copyFileSync(new URL('./audit-repository.mjs', import.meta.url), path.join(directory, 'scripts/audit-repository.mjs'));
+  writeFileSync(path.join(directory, 'package.json'), JSON.stringify({ type: 'module', version: '1.0.0', license: 'MIT' }));
+  writeFileSync(path.join(directory, 'package-lock.json'), JSON.stringify({ version: '1.0.0', packages: { '': { version: '1.0.0', license: 'MIT' } } }));
+  writeFileSync(path.join(directory, 'src/version.ts'), "export const VERSION = '1.0.0';\n");
+  writeFileSync(path.join(directory, 'docs/tools.json'), JSON.stringify({ server: { version: '1.0.0' }, tools: [] }));
+  writeFileSync(path.join(directory, 'LICENSE'), 'Synthetic MIT fixture\n');
+  writeFileSync(path.join(directory, 'candidate.txt'), 'Safe synthetic candidate\n');
+  execFileSync('git', ['init', '--quiet'], { cwd: directory, windowsHide: true });
+  const script = path.join(directory, 'scripts/audit-repository.mjs');
+  const baseline = spawnSync(process.execPath, [script], { cwd: directory, encoding: 'utf8', windowsHide: true });
+  assert.equal(baseline.status, 0, baseline.stderr);
+  assert.equal(JSON.parse(baseline.stdout).ok, true);
+  const preload = path.join(directory, 'deny-read.mjs');
+  for (const file of ['candidate.txt', 'package-lock.json']) {
+    writeFileSync(preload, `import fs from 'node:fs';\nimport path from 'node:path';\nimport { syncBuiltinESMExports } from 'node:module';\nconst original = fs.readFileSync;\nfs.readFileSync = function(file, ...args) {\n  if (String(file) === path.join(process.cwd(), ${JSON.stringify(file)})) throw Object.assign(new Error('synthetic-sensitive-error-details'), { code: 'EBUSY' });\n  return original.call(this, file, ...args);\n};\nsyncBuiltinESMExports();\n`);
+    const result = spawnSync(process.execPath, ['--import', pathToFileURL(preload).href, script], { cwd: directory, encoding: 'utf8', windowsHide: true });
+    assert.equal(result.status, 1);
+    assert.doesNotMatch(result.stdout + result.stderr, /synthetic-sensitive-error-details|Error:|\bat file:/);
+    assert.deepEqual(result.stderr.trim().split('\n').map(line => JSON.parse(line)), [{ file, rule: 'unreadable-candidate' }]);
+    assert.deepEqual(JSON.parse(result.stdout), { ok: false, candidate_files: 8, findings: 1, scope: 'Git tracked and non-ignored untracked files; ignored local data was not scanned' });
+  }
 });

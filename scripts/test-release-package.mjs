@@ -175,6 +175,7 @@ test('current tarball installs with production dependencies and its real CLI che
   assert.equal(accessStatus.workspaces[0].write_probe, 'created-read-verified-deleted');
   for (const file of RELEASE_DOCUMENTS) assert.ok((await lstat(path.join(packageRoot, file))).isFile(), file);
   const installed = JSON.parse(await readFile(path.join(packageRoot, 'package.json'), 'utf8'));
+  assert.equal(status.mcp_sdk, installed.dependencies['@modelcontextprotocol/sdk']);
   assert.deepEqual(installed.bin, {
     webcodex: 'dist/src/cli.js',
     'webcodex-mcp': 'dist/src/cli.js'

@@ -97,6 +97,17 @@ test('stdin backpressure timeout is unknown delivery and cannot be blindly retri
   assert.equal(f.app.jobs.poll({workspace_id:'default',job_id:job.job_id}).stdin.bytes_attempted,1048576);
 });
 
+test('stdin timeout still rejects and stops its job when recording unknown delivery fails', {timeout:10000}, async t=>{
+  const f=await fixture(t,{stdinMaxBytes:1048576,stdinMaxTotalBytes:2097152,stdinWriteTimeoutMs:100});
+  const job=await f.start('setInterval(()=>{},1000)');
+  f.app.store.db.exec("CREATE TRIGGER fail_stdin_unknown BEFORE UPDATE OF stdin_state ON webcodex_jobs WHEN NEW.stdin_state='unknown' BEGIN SELECT RAISE(ABORT, 'injected stdin state failure'); END");
+  const input={workspace_id:'default',job_id:job.job_id,content:'x'.repeat(1048576),idempotency_key:'unknown-journal-failure'};
+  await assert.rejects(f.app.jobs.writeStdin(input),{code:'STDIN_DELIVERY_UNKNOWN'});
+  assert.equal((await ended(f.app,job.job_id)).status,'failed');
+  await assert.rejects(f.app.jobs.writeStdin(input),{code:'STDIN_DELIVERY_UNKNOWN'});
+  f.app.store.db.exec('DROP TRIGGER fail_stdin_unknown');
+});
+
 test('stdin shutdown settles active pipe writes before the state database closes',async t=>{
   const f=await fixture(t,{stdinMaxBytes:1048576,stdinMaxTotalBytes:2097152});
   const job=await f.start('setInterval(()=>{},1000)');

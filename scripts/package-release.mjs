@@ -19,7 +19,7 @@ export const RELEASE_DOCUMENTS = [
   'docs/current-acceptance.md', 'docs/ssh-troubleshooting.md', 'docs/tools.json',
   'docs/architecture.md', 'docs/file-reading-alternatives.md', 'docs/implementation-status.md', 'docs/pdf-reading-prototype.md',
   'docs/project-review-20260911.md', 'docs/protocol-diagnostics.md', 'docs/reading-relay-prototype.md', 'docs/roadmap.md',
-  'docs/task-workflow.md', 'docs/testing.md',
+  'docs/task-workflow.md', 'docs/testing.md', 'docs/web-session-journal.md',
   'examples/config.example.json', 'examples/config.example.toml',
   'scripts/install-tunnel.ps1', 'scripts/resolve-tunnel-install.mjs',
 ];
@@ -257,11 +257,20 @@ export async function createReleasePackage({ root = projectRoot, output, install
       archiveFiles.set(filename, bytes);
       archiveFiles.set('README-INSTALL.txt', Buffer.from(`WebCodex ${project.version}\n\n` +
         'Windows: 解压到普通文件夹，双击 install.cmd。不要在 ZIP 预览窗口中直接运行。\n' +
-        'macOS / Linux: 解压后在终端运行 sh install.sh。\n' +
-        '安装程序准备本机运行环境与配置，然后打开本机面板；ChatGPT 的账户、密钥和隧道仍须由你配置。\n\n' +
+        'Windows 无需预装 Node.js、npm 或 Git，也无需管理员权限。首次安装须联网下载官方依赖。\n' +
+        'macOS / Linux: 解压后在终端运行 sh install.sh；需要 Git、curl、tar 及 sha256sum 或 shasum。Linux 便携 Node 需要 glibc >=2.28。\n' +
+        '浏览器打开管理页面后，点击“去连接设置”，启用官方隧道并填写自己的 Tunnel ID 和 API key。添加文件夹，保存并启动服务，再在 ChatGPT 中启用 WebCodex。\n' +
+        '请保持终端运行。以后在 Windows 按 Win + R，输入 %LOCALAPPDATA%\\WebCodex，回车后双击 start-webcodex.cmd。\n' +
+        'macOS/Linux 默认在 ~/.local/share/webcodex 运行 ./webcodex。设置过 XDG_DATA_HOME 时请到 $XDG_DATA_HOME/webcodex。自选安装位置时，请到该目录找启动器。\n' +
+        '安装包不添加系统 PATH；请用上述启动器，不要在其他目录直接输入 webcodex。\n' +
+        '安装失败可保留报错并重新运行安装器，已有配置不会被覆盖。下载受限时可加 -Proxy URL（Windows）或 --proxy URL（macOS/Linux）。\n\n' +
         'Windows: Extract the whole ZIP, then double-click install.cmd.\n' +
-        'macOS / Linux: Extract the whole ZIP, then run sh install.sh in that directory.\n' +
-        'The installer prepares the local runtime and configuration. Configure your ChatGPT account and tunnel in the local panel.\n' +
+        'Windows needs no separate Node.js, npm or Git installation or administrator access. Internet access is required for official dependency downloads.\n' +
+        'macOS / Linux: Extract the whole ZIP, then run sh install.sh there. Git, curl, tar and sha256sum or shasum are required; portable Node on Linux needs glibc >=2.28.\n' +
+        'In the dashboard, enable the official tunnel and enter your own Tunnel ID and API key, add folders, save and start the service, then enable WebCodex in ChatGPT.\n' +
+        'Keep the terminal running. On Windows, press Win + R, enter %LOCALAPPDATA%\\WebCodex, then double-click start-webcodex.cmd.\n' +
+        'On macOS/Linux, run ./webcodex in ~/.local/share/webcodex or $XDG_DATA_HOME/webcodex if set. Use your chosen installation folder for custom paths.\n' +
+        'The setup ZIP does not add a system PATH command. Retry the installer after a download failure; existing configuration is preserved.\n' +
         'Quick start / 快速开始: https://github.com/xq3427/WebCodex/blob/main/docs/quickstart.md\n'));
       archiveFiles.set('SHA256SUMS', Buffer.from([...archiveFiles].map(([name, data]) => `${digest(data)}  ${name}\n`).join('')));
       const archive = installerZip(archiveFiles), archiveName = `WebCodex-${project.version}-setup.zip`;

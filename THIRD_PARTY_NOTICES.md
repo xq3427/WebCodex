@@ -1,14 +1,14 @@
 # 第三方组件
 
-WebCodex 自身使用 MIT。以下为 `0.16.0-preview.7` 锁定的直接依赖；安装包内的完整许可文本是第三方许可依据。依赖的许可证不会因被本项目调用或打包而改为 MIT。
+WebCodex 自身使用 MIT。以下为当前 `package-lock.json` 锁定的直接依赖；安装包内的完整许可文本是第三方许可依据。依赖的许可证不会因被本项目调用或打包而改为 MIT。
 
 | 组件 | 版本 | 许可 | 用途 |
 | --- | --- | --- | --- |
-| @modelcontextprotocol/sdk | 1.30.0 | MIT | MCP 协议与传输 |
+| @modelcontextprotocol/sdk | 1.32.2 | MIT | MCP 协议与传输 |
 | diff | 8.0.4 | BSD-3-Clause | 文本差异与补丁 |
 | pdfjs-dist | 6.3.289 | Apache-2.0；字体等另有许可 | 浏览器 PDF 文字层解析 |
-| smol-toml | 1.8.0 | BSD-3-Clause | TOML 解析 |
-| zod | 3.25.76 | MIT | schema 校验 |
+| smol-toml | 1.9.1 | BSD-3-Clause | TOML 解析 |
+| zod | 4.6.7 | MIT | schema 校验 |
 | @types/node | 22.20.1 | MIT | 开发期类型 |
 | typescript | 5.9.3 | Apache-2.0 | 构建 |
 | esbuild | 0.28.2 | MIT | 捆绑浏览器组件与 PDF.js |

@@ -1,6 +1,6 @@
 {
   "name": "webcodex-mcp",
-  "version": "0.16.0-preview.18",
+  "version": "0.16.0-preview.19",
   "description": "Workspace-scoped local development tools for ChatGPT over MCP",
   "type": "module",
   "engines": {
@@ -38,11 +38,11 @@
     "test:installers": "node --test test/bootstrap-installers.test.mjs"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "1.30.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "diff": "8.0.4",
     "pdfjs-dist": "6.3.289",
-    "smol-toml": "1.8.0",
-    "zod": "3.25.76"
+    "smol-toml": "1.9.1",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "22.20.1",
