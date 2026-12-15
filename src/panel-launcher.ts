@@ -5,6 +5,7 @@ import { PanelRuntime, runPanelHttp } from './panel-runtime.js';
 import { runTunnel, type TunnelProgressEvent } from './tunnel.js';
 import { createTunnelProgressReporter } from './tunnel-progress.js';
 import type { AppConfig } from './types.js';
+import { XjbUpdates } from './xjb-updater-runtime.js';
 
 export interface ManagedPanelOptions {
   autoStart?: boolean;
@@ -13,6 +14,9 @@ export interface ManagedPanelOptions {
   /** Human terminal output only. The caller must never route this to MCP stdout. */
   write: (line: string) => void;
   onProgress?: (event: TunnelProgressEvent) => void;
+  updates?: boolean;
+  desktopPid?: number;
+  onUpdateStarted?: () => void;
 }
 
 const remainsAvailable = '[WebCodex] The local dashboard remains available. Review its status and settings, then start the service from the page.\n';
@@ -25,12 +29,14 @@ function ownsPort(error: unknown): boolean {
 }
 
 /** A human CLI entry point; the page and its runtime share ownership of one managed service. */
-export async function startManagedPanel(config: AppConfig, options: ManagedPanelOptions): Promise<{ url: string; close: () => Promise<void> }> {
+export async function startManagedPanel(config: AppConfig, options: ManagedPanelOptions): Promise<{ url: string; runtime: PanelRuntime; updates?: XjbUpdates; close: () => Promise<void> }> {
   let listener: Awaited<ReturnType<typeof startLocalPanel>> | undefined;
   let outputFailed = false;
   let manager: PanelRuntime;
+  let updates: XjbUpdates | undefined;
   const close = async () => {
     // A busy or unverified job leaves the page available, so users can retry normal shutdown.
+    await updates?.shutdown();
     await manager.close();
     await listener?.close();
   };
@@ -81,7 +87,8 @@ export async function startManagedPanel(config: AppConfig, options: ManagedPanel
   const servicePortReserved = options.autoStart && config.server?.transport === 'http' && port === config.http.port;
   if (servicePortReserved) port = 0;
   let fallbackUsed = false;
-  const management = { config: new PanelConfigService(config.configPath), runtime: manager };
+  updates = options.updates ? new XjbUpdates(manager, process.env.WEBCODEX_DESKTOP_ROOT || '', options.desktopPid ?? process.ppid, options.onUpdateStarted) : undefined;
+  const management = { config: new PanelConfigService(config.configPath), runtime: manager, updates };
   try {
     try { listener = await startLocalPanel(config, { port, management, onRuntimeAction: (action, status) => {
       const state = status && typeof status === 'object' && 'state' in status ? String((status as { state?: unknown }).state) : 'unknown';
@@ -114,5 +121,5 @@ export async function startManagedPanel(config: AppConfig, options: ManagedPanel
     try { await manager.action({ action: 'start' }); }
     catch (error) { failureNotice(error); }
   }
-  return { url: listener.url, close };
+  return { url: listener.url, runtime: manager, updates, close };
 }

@@ -9,7 +9,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { defaultConfig } from '../src/config.js';
 import { AppError } from '../src/errors.js';
 import { PanelRuntime, inspectPanelRuntime, runPanelHttp, type PanelRuntimeInspection } from '../src/panel-runtime.js';
-import { runTunnel, type TunnelRunOptions, type TunnelRunResult } from '../src/tunnel.js';
+import { runTunnel, type TunnelRunOptions, type TunnelRunResult, type TunnelStatus } from '../src/tunnel.js';
 
 const revisionA = 'a'.repeat(64), revisionB = 'b'.repeat(64);
 const result: TunnelRunResult = { doctor_only: false, exit_code: 0, health_url_file: '', client_source: 'configured_sha256' };
@@ -47,6 +47,21 @@ function harness(options: { shutdownTimeoutMs?: number; abortDelay?: number } = 
     setRevision: (value: string) => { revision = value; }, setInspection: (value: PanelRuntimeInspection) => { inspection = value; },
     finish: () => onAbort?.() };
 }
+
+test('upgrade pause retains job guards, blocks concurrent service actions and resumes on failure', async () => {
+  const h = harness();
+  await h.runtime.action({ action: 'start' }); await tick();
+  h.setInspection({ external: false, activeJobs: 1 });
+  await assert.rejects(h.runtime.pauseForUpdate(), { code: 'PANEL_JOBS_ACTIVE' });
+  assert.equal(h.counters().stopped, 0);
+  h.setInspection({ external: false, activeJobs: 0 });
+  assert.equal(await h.runtime.pauseForUpdate(), true);
+  for (const action of ['start','restart','stop'] as const) await assert.rejects(h.runtime.action({ action }), { code: 'UPDATE_IN_PROGRESS' });
+  assert.equal(h.counters().started, 1);
+  await h.runtime.resumeAfterUpdate(true); await tick();
+  assert.equal(h.counters().started, 2);
+  await h.runtime.close();
+});
 
 test('panel runtime serializes and coalesces concurrent restart without overlapping owned clients', async () => {
   const h = harness({ abortDelay: 20 });
@@ -139,6 +154,192 @@ test('stopping an owned run still works after an invalid manual config edit, and
     const stopped = await runtime.action({ action: 'stop' });
     assert.equal(stopped.ok, true); assert.equal(stopped.status.managed, false); assert.equal(stops, 1);
   } finally { await runtime.close(); }
+});
+
+test('configuration errors recheck the owned configuration and failed checks never retain an old connected light', async () => {
+  const config = { ...defaultConfig(tmpdir(), path.join(tmpdir(), 'runtime-health.json')), configPath: path.join(tmpdir(), 'runtime-health.json') };
+  let configInvalid = false, checkInvalid = false;
+  const runtime = new PanelRuntime(config.configPath, {
+    load: async () => { if (configInvalid) throw new AppError('CONFIG_ERROR', 'private config'); return { config, revision: revisionA }; },
+    inspect: async loaded => {
+      assert.equal(loaded.configPath, config.configPath);
+      if (checkInvalid) throw new Error('private health error');
+      return { external: false, activeJobs: 0, connected: true, tunnel: { state: 'connected_no_tool_calls', connected: true, exit_code: 0,
+        mcp_ready: true, poll_fresh: true, poll_age_seconds: 1, successful_tool_calls: 0, last_error_category: 'none_observed', route_mode: 'direct' } };
+    },
+    run: async (_loaded, options) => new Promise((_resolve, reject) => {
+      options.signal?.addEventListener('abort', () => reject(new AppError('TUNNEL_CANCELLED', 'cancelled')), { once: true });
+    }),
+  });
+  try {
+    await runtime.action({ action: 'start' });
+    const healthy = await runtime.status();
+    assert.equal(healthy.connected, true); assert.equal(healthy.connection_verified, true);
+    assert.ok(healthy.health_checked_at); assert.ok(healthy.last_connected_at);
+    configInvalid = true;
+    const oldProcess = await runtime.status();
+    assert.equal(oldProcess.error_code, 'CONFIG_ERROR'); assert.equal(oldProcess.configuration_status, 'unavailable');
+    assert.equal(oldProcess.loaded_revision, revisionA); assert.equal(oldProcess.connected, true); assert.equal(oldProcess.connection_verified, true);
+    checkInvalid = true;
+    const unverified = await runtime.status();
+    assert.equal(unverified.connected, false); assert.equal(unverified.connection_verified, false);
+    assert.equal(unverified.health_checked_at, undefined); assert.equal(unverified.last_connected_at, oldProcess.last_connected_at);
+    assert.equal(unverified.tunnel, undefined); assert.doesNotMatch(JSON.stringify(unverified), /private/);
+    configInvalid = false; checkInvalid = false;
+    const recovered = await runtime.status();
+    assert.equal(recovered.configuration_status, 'current'); assert.equal(recovered.connected, true); assert.equal(recovered.error_code, undefined);
+  } finally { checkInvalid = false; await runtime.close(); }
+});
+
+test('runtime health exposes a value-checked whitelist, including zero responses, and never trusts progress as a fresh check', async () => {
+  const config = { ...defaultConfig(tmpdir(), path.join(tmpdir(), 'runtime-redacted.json')), configPath: path.join(tmpdir(), 'runtime-redacted.json') };
+  let connected: boolean | undefined = true;
+  const secret = 'private-client-diagnostic';
+  let tunnel: TunnelStatus = { state: 'connected_no_tool_calls', connected: true, exit_code: 0, successful_tool_calls: 0,
+    poll_age_seconds: 0, poll_fresh: true, mcp_ready: true, last_error_category: 'none_observed', route_mode: 'proxy', health_url_file: secret };
+  const runtime = new PanelRuntime(config.configPath, {
+    load: async () => ({ config, revision: revisionA }), inspect: async () => ({ external: false, activeJobs: 0, connected, tunnel }),
+    run: async (_config, options) => new Promise((_resolve, reject) => {
+      options.onProgress?.({ type: 'status', status: { state: 'connected_tools_called', connected: true, exit_code: 0 } });
+      options.signal?.addEventListener('abort', () => reject(new AppError('TUNNEL_CANCELLED', 'cancelled')), { once: true });
+    }),
+  });
+  try {
+    await runtime.action({ action: 'start' });
+    assert.deepEqual((await runtime.status()).tunnel, { state: 'connected_no_tool_calls', mcp_ready: true, poll_fresh: true,
+      poll_age_seconds: 0, successful_tool_calls: 0, last_error_category: 'none_observed', route_mode: 'proxy' });
+    tunnel = { ...tunnel, state: 'diagnostics_unavailable' };
+    const missingDiagnostics = await runtime.status();
+    assert.equal(missingDiagnostics.connection_verified, false); assert.equal(missingDiagnostics.connected, false);
+    connected = undefined;
+    tunnel = { ...tunnel, state: secret, route_mode: secret, last_error_category: secret, successful_tool_calls: Infinity, poll_age_seconds: NaN };
+    const unverified = await runtime.status();
+    assert.equal(unverified.connected, false); assert.equal(unverified.connection_verified, false);
+    assert.deepEqual(unverified.tunnel, { state: 'diagnostics_unavailable', mcp_ready: true, poll_fresh: true });
+    assert.equal(JSON.stringify(unverified).includes(secret), false);
+  } finally { await runtime.close(); }
+});
+
+function recoveryHarness(delays: readonly number[] = [5, 5, 5]) {
+  const config = { ...defaultConfig(tmpdir(), path.join(tmpdir(), 'runtime-recovery.json')), configPath: path.join(tmpdir(), 'runtime-recovery.json'),
+    server: { transport: 'stdio' as const } };
+  let revision = revisionA, started = 0, invalid = false;
+  let inspection: PanelRuntimeInspection = { external: false, activeJobs: 0, connected: false };
+  let options: TunnelRunOptions | undefined, rejectRun: ((error: Error) => void) | undefined;
+  const runtime = new PanelRuntime(config.configPath, {
+    load: async () => { if (invalid) throw new AppError('CONFIG_ERROR', 'private'); return { config, revision }; },
+    inspect: async () => inspection, reconnectDelaysMs: delays,
+    run: async (_config, launch) => {
+      started++; options = launch;
+      launch.onProgress?.({ type: 'phase', phase: 'starting' });
+      return new Promise((_resolve, reject) => {
+        rejectRun = reject;
+        launch.signal?.addEventListener('abort', () => reject(new AppError('TUNNEL_CANCELLED', 'cancelled')), { once: true });
+      });
+    },
+  });
+  return { runtime, config, starts: () => started,
+    setInspection: (value: PanelRuntimeInspection) => { inspection = value; },
+    setRevision: (value: string) => { revision = value; }, setInvalid: () => { invalid = true; },
+    observe: (state: string, category = 'none_observed') => options?.onProgress?.({ type: 'status', status: { state,
+      connected: state === 'connected_no_tool_calls', exit_code: 0, last_error_category: category } }),
+    fail: (code = 'TUNNEL_EXITED') => rejectRun?.(new AppError(code, 'private failure')),
+  };
+}
+async function eventually(condition: () => boolean) {
+  const deadline = Date.now() + 2000;
+  while (!condition() && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 2));
+  assert.equal(condition(), true);
+}
+
+test('managed recovery leaves a live client alone, uses a bounded budget after observed network exits, and is cancellable', async () => {
+  const h = recoveryHarness();
+  try {
+    await h.runtime.action({ action: 'start' });
+    h.observe('connected_no_tool_calls'); h.observe('network_timeout', 'network_timeout');
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert.equal(h.starts(), 1, 'stale health must leave the official client in control');
+    for (let next = 2; next <= 4; next++) {
+      h.observe('network_timeout', 'network_timeout'); h.fail();
+      await eventually(() => h.starts() === next);
+    }
+    h.observe('network_timeout', 'network_timeout'); h.fail(); await tick(); await tick();
+    assert.equal((await h.runtime.status()).state, 'failed'); assert.equal(h.starts(), 4);
+  } finally { await h.runtime.close(); }
+
+  const pending = recoveryHarness([100]);
+  try {
+    await pending.runtime.action({ action: 'start' });
+    pending.observe('connected_no_tool_calls'); pending.observe('network_timeout', 'network_timeout'); pending.fail();
+    await tick();
+    assert.equal((await pending.runtime.status()).reconnect?.attempt, 1);
+    await pending.runtime.action({ action: 'stop' });
+    await new Promise(resolve => setTimeout(resolve, 120));
+    assert.equal(pending.starts(), 1); assert.equal((await pending.runtime.status()).state, 'stopped');
+  } finally { await pending.runtime.close(); }
+});
+
+test('recovery never starts on uncertain startup, auth, rate limits, config changes, external owners, or unsafe jobs', async () => {
+  for (const scenario of ['never_connected', 'authentication', 'rate_limit', 'unknown', 'changed', 'invalid', 'external', 'active_jobs', 'unknown_jobs', 'http', 'doctor_failure']) {
+    const h = recoveryHarness();
+    try {
+      if (scenario === 'http') h.config.server.transport = 'http' as 'stdio';
+      await h.runtime.action({ action: 'start' });
+      if (scenario !== 'never_connected') h.observe('connected_no_tool_calls');
+      h.observe('network_timeout', 'network_timeout');
+      if (scenario === 'authentication') h.observe('authentication_or_permission', 'authentication_or_permission');
+      if (scenario === 'rate_limit') h.observe('rate_limited', 'rate_limited');
+      if (scenario === 'unknown') h.observe('diagnostics_unavailable');
+      if (scenario === 'changed') h.setRevision(revisionB);
+      if (scenario === 'invalid') h.setInvalid();
+      if (scenario === 'external') h.setInspection({ external: true, activeJobs: 0 });
+      if (scenario === 'active_jobs') h.setInspection({ external: false, activeJobs: 1 });
+      if (scenario === 'unknown_jobs') h.setInspection({ external: false, activeJobs: null });
+      h.fail(scenario === 'doctor_failure' ? 'TUNNEL_DOCTOR_FAILED' : 'TUNNEL_EXITED');
+      await new Promise(resolve => setTimeout(resolve, 20));
+      assert.equal(h.starts(), 1, scenario);
+    } finally { await h.runtime.close(); }
+  }
+});
+
+test('recovery checks configuration and ownership again after its backoff', async () => {
+  for (const scenario of ['config', 'external', 'jobs']) {
+    const h = recoveryHarness([40]);
+    try {
+      await h.runtime.action({ action: 'start' });
+      h.observe('connected_no_tool_calls'); h.observe('network_timeout', 'network_timeout'); h.fail();
+      await tick();
+      if (scenario === 'config') h.setRevision(revisionB);
+      else h.setInspection({ external: scenario === 'external', activeJobs: scenario === 'jobs' ? 1 : 0 });
+      await new Promise(resolve => setTimeout(resolve, 60));
+      assert.equal(h.starts(), 1, scenario);
+    } finally { await h.runtime.close(); }
+  }
+});
+
+test('a stale network error cannot cause automatic startup after a later exit', async t => {
+  const h = recoveryHarness();
+  try {
+    await h.runtime.action({ action: 'start' });
+    h.observe('connected_no_tool_calls'); h.observe('network_timeout', 'network_timeout');
+    const observed = Date.now();
+    t.mock.method(Date, 'now', () => observed + 16000);
+    h.fail(); await tick(); await tick();
+    assert.equal(h.starts(), 1); assert.equal((await h.runtime.status()).state, 'failed');
+  } finally { t.mock.restoreAll(); await h.runtime.close(); }
+});
+
+test('a stop request suppressed by active jobs disables recovery for the owned run', async () => {
+  const h = recoveryHarness();
+  try {
+    await h.runtime.action({ action: 'start' });
+    h.observe('connected_no_tool_calls'); h.observe('network_timeout', 'network_timeout');
+    h.setInspection({ external: false, activeJobs: 1, connected: false });
+    await assert.rejects(h.runtime.action({ action: 'stop' }), { code: 'PANEL_JOBS_ACTIVE' });
+    h.setInspection({ external: false, activeJobs: 0, connected: false });
+    h.fail(); await tick(); await tick();
+    assert.equal(h.starts(), 1); assert.equal((await h.runtime.status()).state, 'failed');
+  } finally { await h.runtime.close(); }
 });
 
 test('configuration changes during shutdown leave the service stopped until a new restart request', async () => {

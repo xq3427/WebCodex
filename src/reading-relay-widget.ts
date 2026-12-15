@@ -11,21 +11,24 @@ export function renderReadingRelayWidget(): string {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>WebCodex 阅读通道验证</title>
   <style>
-    :root { color-scheme: light dark; font: 14px system-ui, sans-serif; }
-    body { margin: 0; padding: 14px; color: CanvasText; background: Canvas; }
-    h1 { margin: 0 0 8px; font-size: 16px; }
-    p { line-height: 1.5; margin: 7px 0; }
-    #status { border-inline-start: 3px solid #5674d4; padding-inline-start: 10px; }
-    #status[data-state="failure"], #status[data-state="expired"] { border-color: #bb7233; }
-    .muted { opacity: .75; font-size: 12px; }
+    :root { color-scheme: light dark; font: 13.5px/1.55 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 12px; color: CanvasText; background: Canvas; }
+    main { max-width: 600px; margin: auto; border: 1px solid color-mix(in srgb, CanvasText 11%, Canvas); border-radius: 12px; padding: 16px 18px; box-shadow: 0 2px 10px color-mix(in srgb, CanvasText 5%, transparent); }
+    h1 { margin: 0 0 10px; font-size: 15.5px; font-weight: 650; }
+    p { line-height: 1.55; margin: 8px 0; overflow-wrap: anywhere; }
+    #status { border-radius: 8px; border: 1px solid color-mix(in srgb, #2563eb 24%, Canvas); padding: 9px 12px; background: color-mix(in srgb, #2563eb 7%, Canvas); font-weight: 560; }
+    #status[data-state="returned"] { border-color: color-mix(in srgb, #10b981 30%, Canvas); background: color-mix(in srgb, #10b981 9%, Canvas); }
+    #status[data-state="failure"], #status[data-state="expired"] { border-color: color-mix(in srgb, #f43f5e 30%, Canvas); background: color-mix(in srgb, #f43f5e 8%, Canvas); }
+    .muted { opacity: .68; font-size: 12px; }
   </style>
 </head>
 <body>
 <main>
   <h1>WebCodex 阅读通道验证</h1>
   <p id="status" role="status" aria-live="polite" data-state="waiting">正在连接组件工具通道…</p>
-  <p class="muted">自动验证组件内容能否作为普通工具结果返回。此步骤不读取本地文件；模型实际读到内容仍需对话回答确认。</p>
-  <p class="muted">组件版本：<span id="version"></span> · <span id="bridge">正在初始化 MCP Apps</span></p>
+  <p class="muted">仅验证阅读通道，不读取本地文件。</p>
+  <p class="muted">版本 <span id="version"></span> · <span id="bridge">正在初始化 MCP Apps</span></p>
   <p id="diagnostics" class="muted"></p>
 </main>
 <script>

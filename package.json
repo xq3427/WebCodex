@@ -1,6 +1,6 @@
 {
   "name": "webcodex-mcp",
-  "version": "0.16.0-preview.19",
+  "version": "0.16.0-preview.22",
   "description": "Workspace-scoped local development tools for ChatGPT over MCP",
   "type": "module",
   "engines": {
@@ -34,6 +34,9 @@
     "audit:repo": "node scripts/audit-repository.mjs",
     "test:repo": "node --test scripts/test-repository-audit.mjs",
     "package:release": "node scripts/package-release.mjs --installer",
+    "package:windows": "npm run build && node scripts/package-windows.mjs",
+    "test:windows": "node --test scripts/test-windows-package.mjs scripts/test-desktop-tray.mjs",
+    "test:updates": "node --test scripts/test-xjb-upgrade.mjs",
     "test:package": "node --test scripts/test-release-package.mjs",
     "test:installers": "node --test test/bootstrap-installers.test.mjs"
   },

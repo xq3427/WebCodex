@@ -6,8 +6,9 @@ Dedicated installation directory. Defaults to LOCALAPPDATA\WebCodex.
 .PARAMETER Workspace
 Workspace directory. Defaults to InstallDir\workspace.
 .PARAMETER Config
-Explicit JSON or TOML configuration path. Without this option, the sole existing
-config.json or config.toml is retained; when both exist, selection is required.
+Explicit JSON or TOML configuration path. Without this option, the last successful
+selection is retained. Older installs retain their known launcher selection or
+sole existing config.json/config.toml; ambiguous selections require this option.
 .PARAMETER NoPanel
 Prepare the installation and exit without starting the management page.
 NoOpen is a compatibility alias with the same meaning.
@@ -33,6 +34,7 @@ $downloadRetryDelaySeconds = 2
 $downloadAttempts = 3
 $staging = $null
 $downloadDir = $null
+$runtimeTemporary = $null
 
 function FullPath([string]$Value) { return [IO.Path]::GetFullPath($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Value)) }
 function Assert-Child([string]$Child, [string]$Parent) {
@@ -171,6 +173,31 @@ function Node-Compatible([string]$Executable) {
     } catch { return $false }
 }
 function Quote-PowerShell([string]$Value) { return "'" + $Value.Replace("'", "''") + "'" }
+function Read-ConfigSelection([string]$Record) {
+    if (-not (Test-Path -LiteralPath $Record -PathType Leaf) -or (Get-Item -LiteralPath $Record).Length -gt 32768) {
+        throw 'The saved configuration selection is unreadable. Run the installer with -Config PATH to select the original configuration. Launchers are unchanged.'
+    }
+    $lines = [IO.File]::ReadAllLines($Record, [Text.Encoding]::UTF8)
+    if ($lines.Count -ne 2 -or $lines[0] -cne 'webcodex-config-path-v1' -or -not $lines[1] -or $lines[1] -match '[\x00-\x1f\x7f]' -or -not [IO.Path]::IsPathRooted($lines[1])) {
+        throw 'The saved configuration selection is invalid. Run the installer with -Config PATH to select the original configuration. Launchers are unchanged.'
+    }
+    return FullPath $lines[1]
+}
+function Read-LegacyConfigSelection([string]$Launcher) {
+    # Read only the literal argument emitted by earlier installers. Never import
+    # or execute a launcher, and never evaluate PowerShell expressions in it.
+    if (-not (Test-Path -LiteralPath $Launcher -PathType Leaf) -or (Get-Item -LiteralPath $Launcher).Length -gt 65536) {
+        throw 'The previous launcher configuration could not be identified. Run the installer with -Config PATH. Launchers are unchanged.'
+    }
+    $body = [IO.File]::ReadAllText($Launcher, [Text.Encoding]::UTF8)
+    $selections = [regex]::Matches($body, "(?m)^& '(?:[^'\r\n]|'')*' '(?:[^'\r\n]|'')*' @args --config '((?:[^'\r\n]|'')*)'\r?$")
+    if ($selections.Count -ne 1) { throw 'The previous launcher configuration could not be identified. Run the installer with -Config PATH. Launchers are unchanged.' }
+    $selected = $selections[0].Groups[1].Value.Replace("''", "'")
+    if (-not $selected -or $selected -match '[\x00-\x1f\x7f]' -or -not [IO.Path]::IsPathRooted($selected)) {
+        throw 'The previous launcher configuration is invalid. Run the installer with -Config PATH. Launchers are unchanged.'
+    }
+    return FullPath $selected
+}
 
 # Node's HTTPS client does not automatically use the Windows proxy that
 # WebRequest uses for Node.js. Only pass a common anonymous proxy when every
@@ -219,17 +246,35 @@ try {
     if (-not $InstallDir) { $InstallDir = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'WebCodex' }
     $InstallDir = FullPath $InstallDir
     if ($InstallDir.TrimEnd('\') -eq [IO.Path]::GetPathRoot($InstallDir).TrimEnd('\')) { throw 'Choose a dedicated installation directory, not a drive root.' }
+    $selectionRecord = Join-Path $InstallDir '.webcodex-config-path'
+    $previousLauncher = Join-Path $InstallDir 'webcodex.ps1'
+    $retainedConfig = $false
     if ($Config) {
         $config = FullPath $Config
+    } elseif (Test-Path -LiteralPath $selectionRecord) {
+        $config = Read-ConfigSelection $selectionRecord
+        $retainedConfig = $true
     } else {
         $jsonConfig = Join-Path $InstallDir 'config.json'
         $tomlConfig = Join-Path $InstallDir 'config.toml'
         $hasJson = Test-Path -LiteralPath $jsonConfig
         $hasToml = Test-Path -LiteralPath $tomlConfig
         if ($hasJson -and $hasToml) { throw 'Both config.json and config.toml exist. Run the installer with -Config PATH to explicitly select one. Both files have been preserved.' }
-        $config = if ($hasJson) { $jsonConfig } else { $tomlConfig }
+        if (Test-Path -LiteralPath $previousLauncher) {
+            $config = Read-LegacyConfigSelection $previousLauncher
+            $retainedConfig = $true
+        } elseif (Test-Path -LiteralPath (Join-Path $InstallDir 'start-webcodex.cmd')) {
+            throw 'The previous launcher configuration could not be identified. Run the installer with -Config PATH. Launchers are unchanged.'
+        } elseif ($hasJson -or $hasToml) {
+            $config = if ($hasJson) { $jsonConfig } else { $tomlConfig }
+        } else { $config = $tomlConfig }
     }
-    if ((Test-Path -LiteralPath $config) -and -not (Test-Path -LiteralPath $config -PathType Leaf)) { throw "The selected configuration path is not a file: $config" }
+    if ($config -match '[\x00-\x1f\x7f]') { throw 'Configuration paths cannot contain control characters.' }
+    if ($retainedConfig -and -not (Test-Path -LiteralPath $config -PathType Leaf)) {
+        throw "The previous configuration is missing or is not a file: $config. Restore it or run the installer with -Config PATH to select its new location. Launchers are unchanged."
+    }
+    if ((Test-Path -LiteralPath $config) -and -not (Test-Path -LiteralPath $config -PathType Leaf)) { throw "The selected configuration path is not a file: $config. Run the installer with -Config PATH. Launchers are unchanged." }
+    Write-Host ("Configuration selected: $config")
     if (-not $Workspace) { $Workspace = Join-Path $InstallDir 'workspace' }
     $Workspace = FullPath $Workspace
     $null = New-Item -ItemType Directory -Path $InstallDir -Force
@@ -320,7 +365,11 @@ try {
     # A launcher only knows the saved config. Do not expose one while initial
     # setup can still fail and require the original workspace and proxy options.
     & $nodeExe @setupArguments
-    if ($LASTEXITCODE -ne 0) { throw "WebCodex setup failed (exit $LASTEXITCODE). Launchers are unchanged. Rerun install.cmd with the same options to retry." }
+    if ($LASTEXITCODE -ne 0) { throw "WebCodex setup failed (exit $LASTEXITCODE). Launchers and the saved configuration selection are unchanged. Restore the selected configuration if it is invalid, or rerun install.cmd with -Config PATH to select another file. Use the same workspace and proxy options to retry." }
+    # Store a path only, never configuration contents or download credentials.
+    # Stage this before replacing launchers so an unwritable record is harmless.
+    $selectionTemporary = $selectionRecord + '.new.' + [guid]::NewGuid().ToString('N')
+    [IO.File]::WriteAllText($selectionTemporary, "webcodex-config-path-v1`n$config`n", [Text.UTF8Encoding]::new($false))
     $launcherBody = "`$ErrorActionPreference = 'Stop'"
     $launcherBody += "`n`$env:PATH = " + (Quote-PowerShell ((Split-Path -Parent $nodeExe) + ';')) + " + `$env:PATH`n"
     $launcherBody += "if (`$args.Count -eq 0) { `$args = @('setup') }`n"
@@ -331,7 +380,31 @@ try {
     $commandLauncherBody += "if not `"%WEBCODEX_LAUNCH_EXIT%`"==`"0`" if not `"%WEBCODEX_LAUNCH_NO_PAUSE%`"==`"1`" pause`r`n"
     $commandLauncherBody += "exit /b %WEBCODEX_LAUNCH_EXIT%`r`n"
     [IO.File]::WriteAllText($commandLauncher, $commandLauncherBody, [Text.Encoding]::ASCII)
+    Move-Item -LiteralPath $selectionTemporary -Destination $selectionRecord -Force
     Write-Host ('Start the management page later: & ' + (Quote-PowerShell $commandLauncher))
+    # The tray reads only these two executable paths. Keep the record local to
+    # this install and replace it atomically after every other install step has
+    # succeeded; never write credentials or configuration contents here.
+    $runtimeRecord = Join-Path $InstallDir '.webcodex-runtime'
+    $runtimeTemporary = Join-Path $InstallDir ('.webcodex-runtime.new.' + [guid]::NewGuid().ToString('N'))
+    $runtimeContents = (FullPath $nodeExe) + "`n" + (FullPath $cli) + "`n"
+    [IO.File]::WriteAllText($runtimeTemporary, $runtimeContents, [Text.UTF8Encoding]::new($false))
+    if (Test-Path -LiteralPath $runtimeRecord) {
+        $recordInfo = Get-Item -LiteralPath $runtimeRecord -Force
+        if ($recordInfo.PSIsContainer -or ($recordInfo.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'The runtime record path is not a regular file.' }
+        $runtimeBackup = $runtimeRecord + '.bak.' + [guid]::NewGuid().ToString('N')
+        try {
+            [IO.File]::Replace($runtimeTemporary, $runtimeRecord, $runtimeBackup)
+            $runtimeTemporary = $null
+        } finally {
+            if (Test-Path -LiteralPath $runtimeBackup) {
+                try { Remove-Item -LiteralPath $runtimeBackup -Force } catch { [IO.File]::Delete($runtimeBackup) }
+            }
+        }
+    } else {
+        [IO.File]::Move($runtimeTemporary, $runtimeRecord)
+    }
+    $runtimeTemporary = $null
     if (-not $NoPanel) {
         & $nodeExe $cli setup --config $config
         if ($LASTEXITCODE -ne 0) { throw "WebCodex is installed but the dashboard exited with code $LASTEXITCODE. Run start-webcodex.cmd to reopen it." }
@@ -343,4 +416,5 @@ try {
 } finally {
     if ($staging) { Remove-Temporary $staging (Join-Path $InstallDir 'app') }
     if ($downloadDir) { Remove-Temporary $downloadDir (Join-Path $InstallDir 'runtime') }
+    if ($runtimeTemporary -and (Test-Path -LiteralPath $runtimeTemporary)) { Remove-Item -LiteralPath $runtimeTemporary -Force }
 }

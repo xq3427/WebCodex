@@ -12,6 +12,8 @@ import { CodexHistory } from '../src/codex-history.js';
 import { AppError } from '../src/errors.js';
 import { VERSION } from '../src/version.js';
 import type { AppConfig } from '../src/types.js';
+import { PanelConfigService } from '../src/panel-config.js';
+import { PanelRuntime } from '../src/panel-runtime.js';
 
 async function fixture(t: TestContext, configure?: (config: AppConfig) => void) {
   const parent = await realpath(tmpdir()), directory = await mkdtemp(path.join(parent, 'webcodex-local-panel-'));
@@ -34,6 +36,24 @@ async function fixture(t: TestContext, configure?: (config: AppConfig) => void) 
   }
   return { directory, root, other, configPath, config, raw, panel, origin, token, api, cleanup, revealed: () => revealed };
 }
+
+test('update routes retain panel authentication, same-origin JSON requirements and exact release input',async t=>{
+  const f=await fixture(t), runtime=new PanelRuntime(f.configPath);
+  t.after(()=>runtime.close());
+  const calls:unknown[]=[];
+  const updates={status:()=>({ok:true,state:'preparing'}),check:async()=>({ok:true,supported:true,available:true}),prepare:async(input:unknown)=>{calls.push(input);return{ok:true,state:'preparing'};},cancel:async(version:string)=>({ok:true,version}),commit:async(version:string)=>({ok:true,version})};
+  const panel=await startLocalPanel(f.config,{port:0,management:{config:new PanelConfigService(f.configPath),runtime,updates}});f.cleanup.push(panel.close);
+  const url=new URL(panel.url),token=new URLSearchParams(url.hash.slice(1)).get('token')!;
+  const headers={Authorization:'Bearer '+token,'Content-Type':'application/json',Origin:url.origin};
+  const post=(body:unknown,extra:Record<string,string>={})=>fetch(url.origin+'/api/updates/prepare',{method:'POST',headers:{...headers,...extra},body:JSON.stringify(body)});
+  assert.equal((await fetch(url.origin+'/api/updates/check')).status,401);
+  assert.equal((await post({version:'0.16.0-preview.21',sequence:21},{Origin:'https://example.com'})).status,403);
+  assert.equal((await post({version:'0.16.0-preview.21',sequence:21},{'Content-Type':'text/plain'})).status,415);
+  assert.equal((await post({version:'0.16.0-preview.21',sequence:21,other:true})).status,400);
+  assert.equal((await post({version:'0.16.0-preview.21',sequence:21})).status,200);
+  assert.deepEqual(calls,[{version:'0.16.0-preview.21',sequence:21}]);
+  assert.equal((await fetch(url.origin+'/api/updates/status',{headers})).status,200);
+});
 
 test('local panel requires a session token and same-origin requests before exposing paths or state', async t => {
   const f = await fixture(t);
@@ -195,6 +215,42 @@ test('panel redacts configured keys across output chunks and clipping boundaries
   output = await (await f.api('/api/job-output?job_id=' + jobId)).json() as any;
   assert.equal(output.text.includes(secret.slice(0, 10)), false);
   assert.equal(output.text.includes('noncontiguous'), false);
+});
+
+test('job pages authorize before paging and detail reads beyond the first hundred without exposing rebound jobs', async t => {
+  const f = await fixture(t), app = new App(f.config); f.cleanup.push(() => app.close());
+  const binding = app.identity.workspaceIdentity('default'), otherBinding = app.identity.workspaceIdentity('readonly');
+  const oldest = '564d4149-dcf3-4c5b-bb5c-976070ab0588';
+  const put = app.store.db.prepare('INSERT INTO webcodex_jobs(job_id,workspace_id,workspace_binding,executable_alias,args_json,cwd,status,created_at,timeout_ms) VALUES(?,?,?,?,?,?,?,?,?)');
+  put.run(oldest, 'default', binding, 'node', '[]', '.', 'failed', '2025-01-01T00:00:00Z', 1000);
+  for (let i = 0; i < 105; i++) put.run('00000000-0000-4000-8000-' + String(i).padStart(12, '0'), 'readonly', otherBinding, 'node', '[]', '.', 'succeeded', '2026-01-01T00:00:00Z', 1000);
+  app.store.db.prepare('INSERT INTO webcodex_job_chunks(job_id,start_cursor,end_cursor,stream,text) VALUES(?,?,?,?,?)').run(oldest, 0, 8, 'stdout', 'old output');
+  const visible = await (await f.api('/api/jobs?workspace_id=default')).json() as any;
+  assert.equal(visible.jobs.length, 1); assert.equal(visible.jobs[0].job_id, oldest); assert.equal(visible.next_offset, null);
+  const first = await (await f.api('/api/jobs')).json() as any;
+  assert.equal(first.jobs.length, 100); assert.equal(first.next_offset, 100);
+  const next = await (await f.api('/api/jobs?offset=100')).json() as any;
+  assert.equal(next.jobs.length, 6); assert.equal(next.jobs.some((job: any) => job.job_id === oldest), true);
+  assert.equal((await (await f.api('/api/job-output?job_id=' + oldest)).json() as any).text, 'old output');
+  assert.equal((await (await f.api('/api/jobs?failed_only=true')).json() as any).jobs[0].job_id, oldest);
+  app.store.db.prepare('UPDATE webcodex_workspace_bindings SET workspace_uid=? WHERE binding_id=?').run('9d50b3c9-6348-409e-9a89-6379f701cb36', binding);
+  assert.equal((await (await f.api('/api/jobs?workspace_id=default')).json() as any).jobs.length, 0);
+  const denied = await (await f.api('/api/job-output?job_id=' + oldest)).json() as any;
+  assert.equal(denied.reason, 'JOB_NOT_FOUND'); assert.equal(JSON.stringify(denied).includes('old output'), false);
+  assert.equal((await f.api('/api/jobs?offset=-1')).status, 400);
+});
+
+test('panel diagnostics only include the current daemon instance and remain unavailable for legacy lock metadata', async t => {
+  const f = await fixture(t), app = new App(f.config); f.cleanup.push(() => app.close());
+  const put = app.store.db.prepare('INSERT INTO mcp_diagnostics(trace_id,instance_id,version,method,tool,outcome,stage,started_at) VALUES(?,?,?,?,?,?,?,?)');
+  put.run('old-trace', 'older-instance', VERSION, 'tools/call', 'workspace_list', 'responded', 'response_sent', new Date().toISOString());
+  put.run('new-trace', app.instanceId, VERSION, 'tools/call', 'system_status', 'responded', 'response_sent', new Date().toISOString());
+  const diagnostics = (await (await f.api('/api/status')).json() as any).diagnostics;
+  assert.equal(diagnostics.current_instance_only, true); assert.equal(diagnostics.events.length, 1); assert.equal(diagnostics.events[0].tool, 'system_status');
+  const lockFile = path.join(f.config.stateDir, 'daemon.lock'), original = await readFile(lockFile, 'utf8');
+  const legacy = JSON.parse(original); delete legacy.instance_id; await writeFile(lockFile, JSON.stringify(legacy));
+  assert.equal((await (await f.api('/api/status')).json() as any).diagnostics.available, false);
+  await writeFile(lockFile, original);
 });
 
 test('a panel session token cannot be reused with another instance and shutdown closes its listener', async t => {

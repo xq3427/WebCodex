@@ -87,16 +87,18 @@ for (const mode of ['stdio', 'http'] as const) {
         'ui://webcodex/file-feasibility-0.15.0-preview.4.html',
         'ui://webcodex/file-feasibility-0.15.0-preview.5.html',
         'ui://webcodex/file-feasibility-0.15.0-preview.6.html', 'ui://webcodex/file-feasibility-0.15.0-preview.7.html', 'ui://webcodex/file-feasibility-0.16.0-preview.1.html', 'ui://webcodex/file-feasibility-0.16.0-preview.2.html', 'ui://webcodex/file-feasibility-0.16.0-preview.3.html', 'ui://webcodex/file-feasibility-0.16.0-preview.4.html', 'ui://webcodex/file-feasibility-0.16.0-preview.5.html', 'ui://webcodex/file-feasibility-0.16.0-preview.6.html', 'ui://webcodex/file-feasibility-0.16.0-preview.7.html',
-        'ui://webcodex/file-feasibility-0.16.0-preview.18.html'];
+        'ui://webcodex/file-feasibility-0.16.0-preview.18.html', 'ui://webcodex/file-feasibility-0.16.0-preview.19.html', 'ui://webcodex/file-feasibility-0.16.0-preview.20.html', 'ui://webcodex/file-feasibility-0.16.0-preview.21.html'];
       assert.deepEqual([...LEGACY_FILE_WIDGET_URIS], expectedLegacy);
       const allowed = [...new Set([FILE_WIDGET_URI, ...expectedLegacy])];
       const listed = await c.client.listResources();
-      assert.deepEqual(listed.resources.map(item => item.uri).sort(), [...allowed, READING_RELAY_URI, ...LEGACY_READING_RELAY_URIS, DOCUMENT_WIDGET_URI, ...LEGACY_DOCUMENT_WIDGET_URIS, FILE_SAVE_WIDGET_URI, 'ui://webcodex/file-save-0.16.0-preview.18.html'].sort());
-      for (const kind of ['document', 'reading-relay', 'file-save']) {
-        const uri = 'ui://webcodex/' + kind + '-0.16.0-preview.18.html';
-        const result = await c.client.readResource({ uri });
-        assert.equal(result.contents[0].uri, uri);
-        assert.ok('text' in result.contents[0] && result.contents[0].text.includes(VERSION));
+      assert.deepEqual(listed.resources.map(item => item.uri).sort(), [...allowed, READING_RELAY_URI, ...LEGACY_READING_RELAY_URIS, DOCUMENT_WIDGET_URI, ...LEGACY_DOCUMENT_WIDGET_URIS, FILE_SAVE_WIDGET_URI, 'ui://webcodex/file-save-0.16.0-preview.18.html', 'ui://webcodex/file-save-0.16.0-preview.19.html', 'ui://webcodex/file-save-0.16.0-preview.20.html', 'ui://webcodex/file-save-0.16.0-preview.21.html'].sort());
+      for (const [kind, current] of [['document', DOCUMENT_WIDGET_URI], ['reading-relay', READING_RELAY_URI], ['file-save', FILE_SAVE_WIDGET_URI]]) {
+        const canonical = await c.client.readResource({ uri: current });
+        for (const preview of [18, 19]) {
+          const uri = 'ui://webcodex/' + kind + '-0.16.0-preview.' + preview + '.html';
+          const result = await c.client.readResource({ uri });
+          assert.deepEqual(result.contents, [{ ...canonical.contents[0], uri }]);
+        }
       }
       assert.equal((await c.client.listResourceTemplates()).resourceTemplates.length, 0, 'Compatibility must not introduce a wildcard resource template.');
 

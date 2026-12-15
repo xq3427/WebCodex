@@ -1,8 +1,8 @@
 # 文档目录
 
-[中文 README](../README.md) · [English README](../README.en.md) · [项目目录](../README.md#项目目录) · [贡献指南](../CONTRIBUTING.md)
+[中文 README](../README.md) · [English README](../README.en.md) · [项目架构](architecture.md) · [当前候选](quickstart.md) · [贡献指南](../CONTRIBUTING.md)
 
-当前版本为 **0.16.0-preview.8**。首次使用推荐安装 ZIP 或 `setup`，通过页面配置并连接后，在测试工作区验收。精确工具定义与版本信息以[工具 schema](tools.json)和[当前验收入口](current-acceptance.md)为准。
+本地候选版本为 **0.16.0-preview.20**。首次使用推荐阅读[快速开始](quickstart.md)，通过页面配置并连接后，在测试工作区验收。精确工具定义与版本信息以[工具 schema](tools.json)和[当前验收入口](current-acceptance.md)为准。
 
 ## 安装、配置与接入
 

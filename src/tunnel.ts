@@ -25,6 +25,8 @@ export interface TunnelStatus {
   launcher_alive?: boolean; process_identity_verified?: boolean; live?: boolean; mcp_ready?: boolean;
   poll_age_seconds?: number | null; poll_fresh?: boolean; route_mode?: string;
   successful_tool_calls?: number; last_error_category?: string;
+  last_error_observed_at?: string; last_error_source?: 'local_health_endpoint' | 'tunnel_client_status';
+  retry_after_seconds?: number;
 }
 export type TunnelProgressEvent = { type:'phase'; phase:TunnelProgressPhase } | { type:'status'; status:TunnelStatus };
 export interface TunnelRunOptions {
@@ -313,16 +315,17 @@ export async function runTunnel(config: TunnelConfig, options: TunnelRunOptions 
     let timer:NodeJS.Timeout|undefined;
     let pending:Promise<void>|undefined;
     // Startup feedback uses the existing bounded, redacted loopback reader.
-    // Stop after the first confirmed connection; later diagnosis is `tunnel status`.
+    // Keep observing while the owned client runs. Its own network reconnect
+    // remains in control; a stale poll never causes this launcher to restart it.
     const poll = () => {
       pending=(async()=>{
-        let connected=false;
+        let nextPollMs = 5000;
         try {
           const status=await readTunnelStatus(config,{timeoutMs:1500});
-          connected=status.connected;
+          if (status.retry_after_seconds) nextPollMs = Math.max(nextPollMs, status.retry_after_seconds * 1000);
           if(active)report({type:'status',status});
         } catch {if(active)report({type:'status',status:{state:'diagnostics_unavailable',connected:false,exit_code:4}});}
-        if(active&&!connected)timer=setTimeout(poll,5000);
+        if(active)timer=setTimeout(poll,nextPollMs);
       })();
     };
     if(options.onProgress)timer=setTimeout(poll,1000);
@@ -358,13 +361,18 @@ function metric(text: string, name: string, labels: Record<string, string> = {},
   return values.length ? (sum ? values.reduce((a, b) => a + b, 0) : Math.max(...values)) : null;
 }
 
-async function localProbe(base: URL, endpoint: string, timeoutMs: number): Promise<{ status: number; body: string }> {
+type LocalHealthResponse = { status: number; body: string; retryAfterSeconds?: number };
+async function localProbe(base: URL, endpoint: string, timeoutMs: number): Promise<LocalHealthResponse> {
   return new Promise((resolve, reject) => {
     let settled = false;
     const req = request(new URL(endpoint, base), { method: 'GET', agent: false }, response => {
       if (response.statusCode !== 200) {
         response.resume();
-        finish({ status: response.statusCode ?? 0, body: '' });
+        const retryAfter = response.headers['retry-after'];
+        const delay = typeof retryAfter === 'string' ? /^\d{1,8}$/.test(retryAfter)
+          ? Number(retryAfter) : Math.ceil((Date.parse(retryAfter) - Date.now()) / 1000) : NaN;
+        finish({ status: response.statusCode ?? 0, body: '', ...(Number.isFinite(delay) && delay > 0
+          ? { retryAfterSeconds: Math.min(delay, 86400) } : {}) });
         return;
       }
       const buffers: Buffer[] = [];
@@ -378,7 +386,7 @@ async function localProbe(base: URL, endpoint: string, timeoutMs: number): Promi
       response.once('error', fail);
     });
     const timer = setTimeout(() => { req.destroy(); fail(); }, timeoutMs);
-    function finish(result: { status: number; body: string }) { if (settled) return; settled = true; clearTimeout(timer); resolve(result); }
+    function finish(result: LocalHealthResponse) { if (settled) return; settled = true; clearTimeout(timer); resolve(result); }
     function fail() { if (settled) return; settled = true; clearTimeout(timer); reject(safeError('TUNNEL_HEALTH_UNAVAILABLE', 'The bounded local health probe could not complete.')); }
     req.once('error', fail);
     req.end();
@@ -420,6 +428,14 @@ export async function readTunnelStatus(config: TunnelConfig, options: { timeoutM
     // http.request makes direct loopback requests, does not follow redirects and
     // does not apply HTTP_PROXY or a global fetch dispatcher from the parent.
     const [health, ready, statusResponse, metrics] = await Promise.all(['/healthz', '/readyz', '/api/status', '/metrics'].map(endpoint => localProbe(base, endpoint, timeout)));
+    // This is a locally observed health response, not proof of who generated a
+    // 429 shown by ChatGPT or a remote service. Never relay its raw body.
+    if ([health, ready, statusResponse, metrics].some(probe => probe.status === 429)) return {
+      ...unavailable('rate_limited', 5), ...observation, last_error_category: 'rate_limited',
+      last_error_source: 'local_health_endpoint', last_error_observed_at: new Date().toISOString(),
+      ...([health, ready, statusResponse, metrics].some(probe => probe.retryAfterSeconds)
+        ? { retry_after_seconds: Math.max(...[health, ready, statusResponse, metrics].map(probe => probe.retryAfterSeconds ?? 0)) } : {}),
+    };
     if (statusResponse.status !== 200 || metrics.status !== 200) return { ...unavailable('diagnostics_unavailable', 4), ...observation };
     const status = JSON.parse(statusResponse.body) as Record<string, any>;
     const daemonStarted = typeof status.started_at === 'string' ? Date.parse(status.started_at) / 1000 : NaN;
@@ -433,10 +449,16 @@ export async function readTunnelStatus(config: TunnelConfig, options: { timeoutM
     const details = { ...observation, live, mcp_ready: mcpReady, route_mode: route, poll_age_seconds: age === null ? null : Math.round(age * 10) / 10, poll_fresh: fresh };
     if (!live) return { ...unavailable('local_unhealthy'), ...details };
     const knownErrors = ['tunnel_metadata_error', 'control_plane_error', 'last_error', 'error'].map(key => typeof status[key] === 'string' ? (status[key] as string).slice(0, 8192) : '').join(' ');
-    const category = /\b(?:401|403|unauthorized|forbidden|permission.denied|access.denied)\b/i.test(knownErrors) ? 'authentication_or_permission' : /timed?\s*out|timeout|deadline exceeded/i.test(knownErrors) ? 'network_timeout' : 'none_observed';
-    if (!fresh) return { ...unavailable(category === 'none_observed' ? 'poll_not_fresh' : category, 5), ...details, last_error_category: category };
+    const category = /\b(?:401|403|unauthorized|forbidden|permission.denied|access.denied)\b/i.test(knownErrors) ? 'authentication_or_permission'
+      : /\b429\b|too many requests|rate[ _-]?limit(?:ed|ing)?/i.test(knownErrors) ? 'rate_limited'
+      : /timed?\s*out|timeout|deadline exceeded/i.test(knownErrors) ? 'network_timeout' : 'none_observed';
+    const errorEvidence = { last_error_category: category, ...(category !== 'none_observed'
+      ? { last_error_source: 'tunnel_client_status' as const, last_error_observed_at: new Date().toISOString() } : {}) };
+    if (!fresh) return { ...unavailable(category === 'none_observed' ? 'poll_not_fresh' : category, 5), ...details, ...errorEvidence };
     if (!mcpReady || metric(metrics.body, 'liveness') !== 1 || metric(metrics.body, 'readiness') !== 1) return { ...unavailable('mcp_not_ready', 6), ...details };
     const calls = metric(metrics.body, 'command_end_to_end_latency_milliseconds_count', { latency_type: 'enqueue_to_response', request_method: 'tools/call', tunnel_service_status: '200' }, true) ?? 0;
-    return { state: calls > 0 ? 'connected_tools_called' : 'connected_no_tool_calls', connected: true, exit_code: 0, ...details, successful_tool_calls: calls, last_error_category: category };
+    // This metric counts HTTP 200 tool responses; MCP business errors can also
+    // use that transport status. It does not attest that an operation succeeded.
+    return { state: calls > 0 ? 'connected_tools_called' : 'connected_no_tool_calls', connected: true, exit_code: 0, ...details, successful_tool_calls: calls, ...errorEvidence };
   } catch { return { ...unavailable('diagnostics_unavailable', 4), ...observation }; }
 }

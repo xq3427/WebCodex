@@ -1,6 +1,22 @@
 # 测试与验证边界
 
-## 0.16.0-preview.8 安装与发布验证
+## 2026-12-14 本地 preview.20 候选验证
+
+在 Windows、Node.js 22.16.0 下完成构建和核心回归，共 1,157 项，其中 1,153 项通过、0 项失败、4 项跳过。跳过项均需要当前账户没有的文件符号链接权限，分别涉及执行器、Python 环境发现、文件复制和项目指导文件读取。没有为运行测试更改系统设置。
+
+| 检查 | 本轮结果 |
+| --- | --- |
+| 核心回归 `node scripts/run-tests.mjs` | 1,153 通过，4 跳过 |
+| Windows 安装器与托盘 `npm run test:windows` | 2 通过，使用中文及空格目录、隔离配置、真实 CLI 和依赖，覆盖解包、重复升级、托盘检查及无效记录拒绝 |
+| 跨平台安装脚本 `npm run test:installers` | 21 通过，1 跳过，Linux glibc 专项在 Windows 上不运行 |
+| 发布包 `npm run test:package` | 7 通过，真实 tgz 安装生产依赖、CLI 和组件检查通过 |
+| 自定义工具修复 `node --test dist/test/repair.test.js` | 10 通过，已包含在核心回归中，覆盖 JSON/TOML 自选路径保留及客户端版本、摘要异常 |
+| 仓库检查 `npm run test:repo` | 8 通过 |
+| 工具文档与仓库审计 | 72 项工具定义一致，候选文件审计 0 项发现，`git diff --check` 通过 |
+
+本轮安装与托盘测试使用合成配置，没有连接真实 ChatGPT。Windows EXE 未签名。全新用户下的图形安装、开始菜单、登录启动和卸载仍需实际交互验收。本轮没有执行 Linux/macOS 测试，也没有取得当前候选提交的三平台 CI 结果。PDF 正文读取和生成原件回存仍需要真实 ChatGPT 宿主验证。候选产物仅在本地生成，尚未发布到 GitHub Releases 或 npm。
+
+## 历史 0.16.0-preview.8 安装与发布验证
 
 2026-09-12，`webcodex-mcp@0.16.0-preview.8` 已发布到 npm，使用 `next` 预览标签。以空 npm 用户配置和全新缓存从公开注册表下载并安装，下载文件与 GitHub Release 的 tgz 逐字节一致（SHA-256 `c073850778b0d37082cd141795a21d066bccaeb3e9ed2b16f73647632ec42d28`），注册表 SHA-512 与本地产物匹配。生产依赖安装、实际 CLI help/init/config validate/doctor、npm exec 入口和已有配置的 setup 保留检查均通过；Git/rg 与当前组件正常，默认执行关闭。测试工作区包含中文和空格，位于源码仓库中已忽略的独立验收目录。最初误放在受保护的 `.webcodex` 下时按预期拒绝，移至允许目录后继续；npm exec 测试另明确设置包目录边界，避免发现父级同名开发项目。未修改真实配置、启动真实连接或重新发布 GitHub 附件。
 

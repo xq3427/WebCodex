@@ -12,7 +12,7 @@
 node dist/src/cli.js connect
 ```
 
-所有命令可加 `--config` 显式选择 TOML/JSON。启动器从 v2 配置读取 `tunnel.apiKey` 等连接设置，不再读取旧 `tunnel-auth.json`。在另一个终端运行 `node dist/src/cli.js tunnel status`，确认连接和 MCP 就绪。在 ChatGPT 刷新工具后，核对 `system_status.version` 与本机安装版本一致，设备符合预期，需要续读 Codex 历史时还应显示 `codex_sessions.enabled: true`。当前注册集合为 **44 项：42 个常规工具和 2 个组件私有工具**；ChatGPT 模型列表可能只显示 42 个，以当前 [工具 schema](tools.json) 为准。接续代码工作至少应能调用 `fs_read`、`fs_write`、`fs_apply_patch`；运行检查另需本机启用并配置执行工具。
+所有命令可加 `--config` 显式选择 TOML/JSON。启动器从 v2 配置读取 `tunnel.apiKey` 等连接设置，不再读取旧 `tunnel-auth.json`。在另一个终端运行 `node dist/src/cli.js tunnel status`，确认连接和 MCP 就绪。在 ChatGPT 刷新工具后，核对 `system_status.version` 与本机安装版本一致，设备符合预期，需要续读 Codex 历史时还应显示 `codex_sessions.enabled: true`。工具清单见[当前验收入口](current-acceptance.md)与[工具 schema](tools.json)。ChatGPT 的可见列表还取决于宿主设置。接续代码工作至少应能调用 `fs_read`、`fs_write`、`fs_apply_patch`；运行检查另需本机启用并配置执行工具。
 
 正常停止或重启服务会取消仍活动的 WebCodex 作业。持久 job ID 保存的是作业记录，不保证原进程继续运行；stdin 不可跨重启续接，中断批次标为 unknown 并需检查实际文件。本地协议测试不代替当前 ChatGPT 连接的工具调用验收；各版本已有证据及验证边界见[实施状态](implementation-status.md)。
 

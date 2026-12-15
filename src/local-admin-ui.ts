@@ -2,63 +2,552 @@ import { VERSION } from './version.js';
 import { PANEL_FIELD_RANGES, PANEL_SAFE_ISSUE_MESSAGES } from './panel-validation.js';
 
 /** Local-only control center. Runtime config values are inserted as text; secrets are write-only. */
-export function renderLocalAdmin(): string {
+export function renderLocalAdmin(options: { updates?: boolean } = {}): string {
   return String.raw`<!doctype html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
 <title>WebCodex · 控制中心</title>
 <style>
-:root{color-scheme:light;--bg:#f6f7f9;--panel:#fff;--ink:#202c38;--muted:#77828d;--line:#e8ecf0;--green:#16816c;--green-soft:#e9f5f0;--dark:#182830;--danger:#b6413f;--shadow:0 4px 24px #21344204;font-family:Inter,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;font-size:14px;line-height:1.6;color:var(--ink);background:var(--bg)}*{box-sizing:border-box}body{margin:0}button,input,select,textarea{font:inherit}button,a,input,select,textarea{-webkit-tap-highlight-color:transparent}button,a{touch-action:manipulation}button{cursor:pointer}button:disabled{cursor:not-allowed;opacity:.48}a{color:var(--green);text-decoration:none}a:hover{text-decoration:underline}svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #71b7aa;outline-offset:3px}input,select,textarea{color:var(--ink);background:#fff;border:1px solid #dce2e7;border-radius:9px;padding:10px 12px;width:100%;min-width:0;transition:border-color .15s,box-shadow .15s}input:hover,select:hover,textarea:hover{border-color:#acb8c1}input:focus,select:focus,textarea:focus{border-color:#58a391;box-shadow:0 0 0 3px #16816c0b}input[readonly]{background:#f5f7f8;color:#71808a}input::placeholder,textarea::placeholder{color:#9aa5ae}textarea{resize:vertical}input[type=number]{font-variant-numeric:tabular-nums}[hidden]{display:none!important}.layout{display:grid;grid-template-columns:236px minmax(0,1fr);min-height:100vh}.sidebar{position:fixed;inset:0 auto 0 0;width:236px;background:var(--dark);color:#b0bdc5;padding:31px 18px 22px;display:flex;flex-direction:column;z-index:5}.brand{display:flex;align-items:center;gap:11px;padding:0 11px 35px;color:#fff}.logo{width:38px;height:38px;border-radius:11px;background:#d5f1df;color:#214b40;display:grid;place-items:center}.logo svg{width:25px;height:25px;stroke-width:2.1}.brand-name{font-size:21px;font-weight:680;letter-spacing:-.6px}.brand-caption{font-size:10px;letter-spacing:2.1px;color:#7f959e;line-height:1.3}.nav-label{font-size:10px;letter-spacing:1.8px;color:#748b96;padding:0 14px;margin:7px 0 10px}.nav{display:grid;gap:7px}.nav button,.nav a{display:flex;align-items:center;gap:13px;padding:13px 15px;color:#b4c2ca;background:transparent;border:0;border-radius:8px;text-align:left;text-decoration:none;font-size:13px;letter-spacing:.3px}.nav button:hover,.nav a:hover{background:#ffffff07;color:white}.nav button[aria-current=page]{background:#30443f;color:#d5f1df}.nav button[aria-current=page] svg{color:#a2dfbe}.nav button[aria-current=page]::after{content:"";width:5px;height:5px;border-radius:50%;background:#b8e5c9;margin-left:auto}.nav-divider{height:1px;background:#ffffff0b;margin:22px 14px}.sidebar-bottom{margin-top:auto;padding:30px 12px 0}.local-label{font-size:12px;color:#a6b8be;display:flex;align-items:center;gap:8px}.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#9ba6af;flex-shrink:0}.dot[data-state=ok]{background:#65c596}.dot[data-state=warning]{background:#d8a959}.dot[data-state=error]{background:#d97672}.sidebar-note{font-size:11px;color:#718891;margin-top:8px}.main{grid-column:2;min-width:0}.topbar{height:79px;display:flex;justify-content:space-between;align-items:center;padding:0 42px;border-bottom:1px solid var(--line);background:#ffffffcc;gap:14px}.breadcrumbs{display:flex;align-items:center;gap:12px;font-size:12px;color:#8c969e}.breadcrumbs strong{color:#4c5b67;font-weight:500}.top-actions{display:flex;align-items:center;gap:15px;font-size:12px;color:var(--muted)}.version{background:#f2f4f6;border:1px solid #e6eaed;padding:3px 9px;border-radius:5px;font-size:10px;color:#71808a;letter-spacing:.3px}.btn{display:inline-flex;justify-content:center;align-items:center;gap:7px;border:1px solid #dfe5e9;background:white;color:#43545f;padding:9px 14px;border-radius:8px;font-size:12px;font-weight:550;white-space:nowrap;line-height:1.5;transition:background .15s,border-color .15s}.btn svg{width:16px;height:16px}.btn:hover:not(:disabled){background:#f7f9fa;border-color:#b6c4cb}.btn.primary{background:var(--green);color:#fff;border-color:var(--green)}.btn.primary:hover:not(:disabled){background:#106e5b;border-color:#106e5b}.btn.ghost{background:transparent;border-color:transparent}.btn.ghost:hover:not(:disabled){background:#edf2f4;border-color:transparent}.btn.danger{color:var(--danger);background:#fff;border-color:#efd8d7}.btn.danger:hover:not(:disabled){background:#fdf0ef}.btn.small{padding:7px 10px;font-size:11px}.btn.icon{padding:8px}.content{max-width:1440px;margin:0 auto;padding:34px 42px 129px}.page-heading{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:26px;gap:18px}.eyebrow{font-size:10px;letter-spacing:2.1px;text-transform:uppercase;color:#84968d;font-weight:650;margin-bottom:6px}.page-heading h1{font-size:27px;letter-spacing:-.8px;margin:0;font-weight:660;line-height:1.5}.page-heading p{font-size:12px;color:var(--muted);margin:5px 0 0}.heading-actions{padding-top:8px;display:flex;align-items:center;gap:8px}.pill{display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:6px;background:#eff3f5;color:#6e7d88;font-size:10px;font-weight:550;white-space:nowrap}.pill[data-state=ok]{color:#247957;background:#eaf5ee}.pill[data-state=warning]{color:#967232;background:#faf1dd}.pill[data-state=error]{color:#ad4a48;background:#fbeceb}.notice{display:flex;align-items:flex-start;gap:10px;padding:13px 16px;border:1px solid #d7e8e1;border-radius:10px;background:#edf6f1;color:#48695b;font-size:12px;margin-bottom:22px;overflow-wrap:anywhere}.notice svg{width:17px;height:17px;margin-top:1px}.notice[data-state=error]{border-color:#f0d5d3;background:#fff1ef;color:#a24b45}.notice[data-state=warning]{border-color:#ebdfc5;background:#fffaf0;color:#907244}.notice .grow{flex:1}.notice button{flex-shrink:0}.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:20px}.grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}.card{border:1px solid var(--line);border-radius:13px;background:var(--panel);box-shadow:var(--shadow);overflow:hidden}.card-head{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:20px 23px;border-bottom:1px solid #edf0f3}.card-head h2{font-size:14px;font-weight:620;margin:0;display:flex;gap:9px;align-items:center}.card-head h2 svg{width:17px;height:17px;color:#8a9caa}.card-head p{font-size:11px;color:var(--muted);margin:3px 0 0}.card-body{padding:23px}.space-top{margin-top:22px}.stack{display:grid;gap:20px}.hero{display:grid;grid-template-columns:1fr auto;gap:24px;padding:25px 27px;background:#fff;border:1px solid var(--line);border-radius:13px;box-shadow:var(--shadow);margin-bottom:20px;position:relative}.hero-leading{display:flex;align-items:center;gap:18px}.hero-icon{width:58px;height:58px;display:grid;place-items:center;background:#ebf5ee;border:1px solid #dceae1;border-radius:15px;color:#52846b;flex-shrink:0}.hero-icon svg{width:27px;height:27px}.hero h2{margin:0;font-size:19px;letter-spacing:-.4px;font-weight:640}.hero p{font-size:12px;color:var(--muted);margin:5px 0 0}.hero-actions{display:flex;align-items:center;gap:9px}.hero-meta{grid-column:1/-1;display:flex;align-items:center;gap:26px;border-top:1px solid var(--line);padding-top:16px;font-size:11px;color:#89969f;margin-top:0;flex-wrap:wrap}.hero-meta span{display:flex;align-items:center;gap:7px}.hero-meta strong{font-weight:500;color:#546775}.stat{padding:20px 23px;display:flex;align-items:center;gap:15px}.stat-icon{border-radius:11px;background:#f1f5f8;color:#728ca2;padding:12px;display:grid;place-items:center}.stat-icon.green{background:#eef6ef;color:#76a484}.stat-icon.amber{background:#fbf4e8;color:#b8a077}.stat-title{font-size:11px;color:#7f8c97;margin-bottom:4px}.stat-value{font-size:25px;font-weight:650;line-height:1.2;letter-spacing:-.8px}.stat-value small{font-size:10px;font-weight:400;margin-left:7px;letter-spacing:0;color:#94a0a8}.stat-tag{margin-left:auto;color:#91a49b;font-size:10px}.section-label{display:flex;align-items:center;justify-content:space-between;margin:27px 0 13px}.section-label h2{font-size:13px;margin:0;font-weight:600}.section-label span{font-size:11px;color:#8e99a2}.quick-workspaces{display:grid;gap:0}.workspace-row{display:flex;align-items:center;gap:12px;padding:16px 22px;border-bottom:1px solid #f0f2f4}.workspace-row:last-child{border-bottom:0}.folder-icon{width:35px;height:35px;border-radius:8px;display:grid;place-items:center;background:#f4f6f8;color:#8497a5;flex-shrink:0}.folder-icon svg{width:18px;height:18px}.workspace-row strong{font-size:12px;display:block;font-weight:580}.workspace-row .path{display:block;color:#89959e;font-size:10px;overflow-wrap:anywhere;margin-top:2px}.grow{flex:1;min-width:0}.empty{text-align:center;color:#91a0aa;font-size:12px;padding:30px 20px}.field{display:flex;flex-direction:column;gap:7px}.field>label,.field-label{font-size:12px;color:#52616e;font-weight:550}.field small,.help{font-size:11px;line-height:1.7;color:#8b98a2;display:block}.field-grid{display:grid;grid-template-columns:1fr 1fr;gap:19px 18px}.field.full{grid-column:1/-1}.field input,.field select{font-size:12px}.field.with-note{gap:6px}.mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11px;overflow-wrap:anywhere}.meta-row{display:flex;justify-content:space-between;gap:20px;padding:10px 0;font-size:11px;border-bottom:1px solid #f0f2f4}.meta-row:last-child{border:0}.meta-row>span{color:#8c98a0;flex-shrink:0}.meta-row>strong{font-weight:500;text-align:right;color:#586a76;overflow-wrap:anywhere}.feature{display:flex;align-items:center;gap:16px;padding:22px 23px;border-bottom:1px solid var(--line)}.feature:last-child{border-bottom:0}.feature h3{font-size:13px;margin:0;font-weight:600}.feature p{font-size:11px;color:#86939e;margin:4px 0 0;line-height:1.7}.feature-symbol{width:41px;height:41px;background:#f2f6f8;border-radius:10px;color:#8096a5;display:grid;place-items:center;flex-shrink:0}.switch{position:relative;display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-size:11px;color:#7e8c95;flex-shrink:0}.switch input{position:absolute;opacity:0;width:42px;height:24px;padding:0;margin:0;cursor:pointer}.switch-track{pointer-events:none;width:38px;height:22px;border-radius:12px;background:#d7dfe4;transition:background .2s;position:relative;display:inline-block}.switch-track::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:white;box-shadow:0 1px 3px #0002;transition:transform .2s}.switch input:checked+.switch-track{background:var(--green)}.switch input:checked+.switch-track::after{transform:translateX(16px)}.switch input:focus-visible+.switch-track{outline:3px solid #82b9aa;outline-offset:3px}.switch input:disabled+.switch-track{opacity:.45}.switch-text{min-width:32px}.feature-extra{padding:20px 23px;background:#fcfdfd;border-bottom:1px solid var(--line)}.subtle-note{display:flex;align-items:flex-start;gap:8px;font-size:11px;line-height:1.8;color:#84929c;padding:13px 0 0}.subtle-note svg{width:15px;height:15px;flex-shrink:0;margin-top:2px}.workspace-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}.workspace-edit-head{padding:19px 22px;display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--line)}.workspace-edit-head h2{font-size:13px;margin:0;font-weight:620;overflow-wrap:anywhere}.workspace-id{font-size:10px;color:#96a1a9;overflow-wrap:anywhere}.workspace-edit-body{padding:20px 22px;display:grid;gap:17px}.workspace-options{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 0 0;border-top:1px solid var(--line)}.workspace-options>span{font-size:11px;color:#7c8c97}.remove-workspace{padding:8px 22px;background:#fcfdfd;display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--line);font-size:10px;color:#98a3ab}.add-workspace{min-height:160px;border:1px dashed #ced9df;border-radius:12px;background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;color:#7b8d98;transition:background .15s}.add-workspace:hover{background:#edf3f3;border-color:#85a69c}.add-workspace svg{width:25px;height:25px;color:#86a69b}.add-workspace strong{font-size:12px;font-weight:550}.add-workspace span{font-size:10px;color:#96a2ab}.secret-row{display:flex;align-items:center;gap:9px}.secret-row input{flex:1}.secret-state{font-size:10px;color:#91a18d;font-weight:400;margin-left:7px}.info-list{margin:0;padding:0;list-style:none;display:grid;gap:9px;font-size:12px;color:#667885}.info-list li{display:flex;gap:8px;align-items:flex-start}.info-list li::before{content:"";width:4px;height:4px;background:#9bb5a8;border-radius:50%;margin-top:8px;flex-shrink:0}.code-list{display:flex;gap:7px;flex-wrap:wrap;margin-top:9px}.code-list code{padding:4px 8px;border:1px solid #e5eaed;border-radius:5px;background:#fff;color:#718490;font-size:10px}.savebar{position:fixed;bottom:0;left:236px;right:0;background:#ffffffee;backdrop-filter:blur(14px);border-top:1px solid #e3e9ed;z-index:4;padding:16px 42px;display:flex;justify-content:space-between;gap:16px;align-items:center}.save-state{display:flex;align-items:center;gap:10px;font-size:12px;color:#73858f}.save-state svg{color:#8ead9a;width:18px;height:18px}.save-state small{display:block;font-size:10px;color:#9aa6ad;margin-top:1px}.save-actions{display:flex;gap:8px;align-items:center}.save-actions .btn{padding:10px 15px}.toast{position:fixed;right:28px;top:92px;max-width:min(430px,calc(100vw - 32px));background:#203b34;color:#f2faf5;padding:14px 18px;border-radius:10px;box-shadow:0 8px 35px #152b3125;z-index:20;font-size:12px;overflow-wrap:anywhere;display:flex;align-items:flex-start;gap:12px}.toast[data-state=error]{background:#743c39}.toast button{color:inherit;background:none;border:0;font-size:18px;line-height:1;padding:1px}.dialog{border:1px solid #dfe6e8;border-radius:15px;padding:0;max-width:500px;width:calc(100% - 34px);color:var(--ink);box-shadow:0 25px 100px #0003}.dialog::backdrop{background:#14252d65;backdrop-filter:blur(3px)}.dialog-body{padding:27px}.dialog-icon{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:#fbf2e2;color:#a48b54;margin-bottom:17px}.dialog h2{font-size:19px;margin:0 0 9px}.dialog p{font-size:12px;color:#7d8d98;margin:0 0 13px}.dialog ul{font-size:12px;color:#576d79;padding-left:19px;line-height:1.9;overflow-wrap:anywhere}.dialog-footer{border-top:1px solid var(--line);padding:17px 25px;display:flex;justify-content:flex-end;gap:9px;background:#fbfcfd}.busy-spinner{display:inline-block;width:14px;height:14px;border:2px solid #bacdc5;border-top-color:#16816c;border-radius:50%;animation:spin .9s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}.loading-line{height:12px;background:#edf1f3;border-radius:4px;width:70%;margin:8px 0}.overview-split{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:20px}.advanced-heading{margin:24px 0 12px;font-size:12px;color:#758691;font-weight:550}.advanced-heading:first-child{margin-top:0}.form-section-note{color:#8d9aa4;font-size:11px;margin:0 0 20px}.draft-warning{margin-bottom:20px}.overview-tip{display:flex;gap:12px;padding:16px 20px;background:#eff4f3;border:1px solid #e2ece7;border-radius:10px;margin-top:20px;font-size:11px;color:#759083}.overview-tip svg{width:17px;height:17px;margin-top:1px}.overview-tip strong{font-weight:550;color:#557969}.runtime-detail{font-size:11px;color:#82919b;line-height:1.7;overflow-wrap:anywhere}.runtime-detail code{font-size:10px;background:#f1f5f7;border-radius:4px;padding:2px 5px}.mobile-brand{display:none}.privacy-label{font-size:10px;display:flex;gap:5px;align-items:center;color:#98a6ad}.privacy-label svg{width:12px;height:12px}.required{color:#aa8671;margin-left:3px}.stat-sub{font-size:10px;margin-top:5px;color:#98a3ab}.permission-badge{display:inline-flex;align-items:center;gap:5px;font-size:10px;color:#648173}.permission-badge svg{width:12px;height:12px}.settings-note{padding:15px 23px;border-top:1px solid var(--line);background:#fcfdfd;color:#8a98a2;font-size:11px}.source-path{font-size:10px;color:#9aa5ae;max-width:450px;overflow-wrap:anywhere}.status-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.status-cell{padding:13px 15px;border:1px solid #ebeff2;border-radius:9px;background:#fcfdfd}.status-cell span{font-size:10px;color:#91a0aa;display:block}.status-cell strong{font-size:12px;font-weight:550;color:#617886;display:block;margin-top:5px}.disabled-note{color:#9aa6ad;font-size:11px}.error-details{font-size:11px;margin-top:5px;white-space:pre-wrap;overflow-wrap:anywhere}
-@media(min-width:1500px){.content{padding-top:40px}.topbar{padding-left:50px;padding-right:50px}}
-@media(max-width:1100px){.layout{grid-template-columns:204px minmax(0,1fr)}.sidebar{width:204px;padding-left:13px;padding-right:13px}.brand{padding-left:9px}.topbar{padding:0 27px}.content{padding:29px 27px 140px}.savebar{left:204px;padding:15px 27px}.hero{grid-template-columns:1fr}.hero-actions{justify-content:flex-start}.hero-meta{gap:17px}.stat{padding:19px 16px;gap:11px}.stat-icon{padding:9px}.stat-value{font-size:22px}.stat-tag{display:none}.overview-split{grid-template-columns:1fr}.workspace-grid{grid-template-columns:1fr}.grid-2{gap:16px}.card-body{padding:20px}.card-head{padding:18px 20px}.field-grid{gap:16px}.save-state small{max-width:230px}.save-actions .btn{padding:9px 11px}}
-@media(max-width:780px){.sidebar{width:76px;padding:25px 10px}.layout{grid-template-columns:76px minmax(0,1fr)}.brand{padding:0 9px 33px}.brand-copy,.nav-label,.nav span,.sidebar-bottom,.nav button[aria-current=page]::after{display:none}.nav button,.nav a{justify-content:center;padding:14px}.nav-divider{margin:18px 7px}.main{min-width:0}.topbar{height:67px;padding:0 22px}.top-actions{gap:8px}.top-actions .privacy-label{display:none}.content{padding:27px 22px 145px}.page-heading h1{font-size:24px}.savebar{left:76px;padding:13px 20px}.save-state small{display:none}.save-actions .btn{font-size:11px;padding:9px 10px}.save-actions .btn svg{display:none}.grid-2{grid-template-columns:1fr}.grid-3{gap:10px}.stat{padding:15px 12px;gap:8px}.stat-icon{display:none}.stat-value{font-size:21px}.stat-title{font-size:10px}.stat-value small{font-size:9px;margin-left:4px}.hero{padding:21px}.hero-leading{gap:14px}.hero-icon{width:48px;height:48px}.hero h2{font-size:17px}.save-actions{gap:5px}.save-state{font-size:11px;gap:7px}.save-state svg{display:none}}
-@media(max-width:520px){.layout{display:block}.sidebar{position:sticky;top:0;width:100%;height:auto;padding:9px 11px;display:block;border-bottom:1px solid #ffffff10}.brand,.nav-divider{display:none}.nav{display:flex;justify-content:space-between;gap:3px}.nav button,.nav a{padding:10px 13px;border-radius:7px}.nav a{display:flex;width:100%;justify-content:flex-start;padding:8px 13px}.nav a span{display:inline}.nav svg{width:19px;height:19px}.topbar{height:56px;padding:0 17px}.breadcrumbs{font-size:11px;gap:8px}.top-actions .version{display:none}.content{padding:23px 17px 151px}.page-heading{margin-bottom:19px}.page-heading p{font-size:11px;max-width:270px}.page-heading h1{font-size:23px}.heading-actions .btn{padding:8px 10px}.heading-actions .btn svg{display:none}.hero{padding:20px 18px;gap:18px}.hero-actions .btn{flex:1;padding:10px}.hero-meta{gap:12px;font-size:10px}.hero-leading{gap:11px}.hero-icon{width:42px;height:42px;border-radius:11px}.hero-icon svg{width:21px;height:21px}.hero h2{font-size:16px}.hero p{font-size:10px}.grid-3{gap:8px}.stat{padding:15px 10px}.stat-value{font-size:20px}.stat-value small{display:block;font-size:9px;margin:4px 0 0}.stat-sub{display:none}.card-head{padding:17px 18px}.card-body{padding:19px 18px}.field-grid{grid-template-columns:1fr;gap:16px}.field.full{grid-column:auto}.workspace-edit-head{padding:17px 18px}.workspace-edit-body{padding:19px 18px}.feature{padding:20px 18px;gap:11px}.feature-symbol{width:35px;height:35px;border-radius:9px}.feature h3{font-size:12px}.feature p{font-size:10px}.feature-extra{padding:18px}.savebar{left:0;display:block;padding:12px 17px}.save-state{margin-bottom:9px;justify-content:space-between}.save-state small{display:block;font-size:9px;margin:0}.save-state>div{display:flex;flex:1;align-items:center;justify-content:space-between}.save-actions{display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:7px}.save-actions .btn{padding:10px 6px}.save-actions .discard-button{display:none}.toast{right:16px;top:116px}.status-grid{gap:10px}.privacy-label{display:none}.source-path{font-size:9px}.page-heading .heading-actions{padding-top:5px}}
-.validation-summary{border:1px solid #e8c2be;border-radius:10px;padding:16px 20px;margin-bottom:22px;background:#fff3f1;color:#963f39;overflow-wrap:anywhere}.validation-summary strong{font-size:13px}.validation-summary p{margin:4px 0 8px;font-size:12px}.validation-summary ul{padding-left:18px;margin:0}.validation-summary button{border:0;background:none;color:#983c36;text-align:left;font-size:12px;padding:5px 0;text-decoration:underline;text-underline-offset:3px;white-space:normal;overflow-wrap:anywhere}.field-error{color:var(--danger)!important;font-size:11px;line-height:1.6;display:block;flex-basis:100%;margin-top:3px}[aria-invalid=true]{border-color:var(--danger)!important;box-shadow:0 0 0 2px #b6413f12}[aria-invalid=true]+.switch-track{outline:2px solid var(--danger);outline-offset:3px}.switch{flex-wrap:wrap}.legacy-execution{padding:0 23px 18px}.legacy-execution p{font-size:11px;color:#907244;margin:0 0 9px}.access-card .card-body{display:grid;gap:16px}.access-actions{display:flex;gap:9px;flex-wrap:wrap}.access-summary{display:grid;gap:8px}.access-row{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;padding:11px 13px;border:1px solid #e8edef;border-radius:8px;background:#fcfdfd;font-size:11px}.access-row strong{font-weight:580}.access-row span{color:#7f8d96;text-align:right;overflow-wrap:anywhere}.access-explain{font-size:11px;color:#7f8f99;line-height:1.8}
-.setup-guide{display:flex;align-items:center;justify-content:space-between;gap:14px 22px;flex-wrap:wrap;margin-bottom:20px;background:var(--green-soft);border:1px solid #d3e9de;border-radius:12px;padding:18px 22px;color:#214b40}.setup-guide div{flex:1 1 275px}.setup-guide strong{font-size:15px}.setup-guide p,.setup-help{margin:4px 0 0;line-height:1.8;font-size:13px;color:#365c52}.setup-help{margin:0 0 18px;overflow-wrap:anywhere}.setup-help a{color:#076c59;text-decoration:underline;text-underline-offset:3px}
+:root{
+  color-scheme:light;
+  --bg:#f4f6fb;
+  --surface:#ffffff;
+  --surface-2:#f8fafd;
+  --sidebar:#fbfcfe;
+  --ink:#0f172a;
+  --ink-2:#334155;
+  --muted:#64748b;
+  --line:rgba(15,23,42,.08);
+  --line-soft:rgba(15,23,42,.055);
+  --border:rgba(15,23,42,.13);
+  --border-hover:rgba(15,23,42,.24);
+  --accent:#2563eb;
+  --accent-hover:#1d4ed8;
+  --accent-soft:#eff6ff;
+  --accent-border:#bfdbfe;
+  --accent-ring:rgba(37,99,235,.16);
+  --ok-ink:#047857;
+  --ok-bg:#ecfdf5;
+  --ok-line:#a7f3d0;
+  --ok-dot:#10b981;
+  --violet-ink:#6d28d9;
+  --violet-bg:#f5f3ff;
+  --violet-line:#ddd6fe;
+  --warn-ink:#b45309;
+  --warn-bg:#fffbeb;
+  --warn-line:#fde68a;
+  --warn-dot:#f59e0b;
+  --err-ink:#be123c;
+  --err-bg:#fff1f2;
+  --err-line:#fecdd3;
+  --err-dot:#f43f5e;
+  --radius:12px;
+  --radius-sm:8px;
+  --ease:cubic-bezier(.22,1,.36,1);
+  --shadow:0 1px 2px rgba(15,23,42,.04),0 4px 16px -4px rgba(15,23,42,.05);
+  --shadow-sm:0 1px 2px rgba(15,23,42,.04);
+  font-family:"Inter",system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  font-size:13.5px;
+  line-height:1.55;
+  color:var(--ink);
+  background:var(--bg);
+  -webkit-font-smoothing:antialiased;
+}
+*{box-sizing:border-box}
+body{margin:0}
+button,input,select,textarea{font:inherit}
+button,a,input,select,textarea{-webkit-tap-highlight-color:transparent}
+button,a{touch-action:manipulation}
+button{cursor:pointer}
+button:disabled{cursor:not-allowed;opacity:.48}
+a{color:var(--accent);text-decoration:none;transition:color .16s var(--ease)}
+a:hover{color:var(--accent-hover);text-decoration:underline}
+svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input,select,textarea{color:var(--ink);background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px 11px;width:100%;min-width:0;min-height:36px;font-size:13px;box-shadow:inset 0 1px 1px rgba(15,23,42,.02);transition:border-color .16s var(--ease),box-shadow .16s var(--ease),background-color .16s var(--ease)}
+input:hover:not(:disabled),select:hover:not(:disabled),textarea:hover:not(:disabled){border-color:var(--border-hover)}
+input:focus,select:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-ring);outline:none}
+input[readonly],textarea[readonly]{background:var(--surface-2);color:var(--ink-2)}
+input::placeholder,textarea::placeholder{color:#94a3b8}
+textarea{resize:vertical;min-height:76px}
+input[type=number],.num{font-variant-numeric:tabular-nums}
+[hidden]{display:none!important}
+
+.layout{display:grid;grid-template-columns:228px minmax(0,1fr);min-height:100vh}
+.sidebar{position:fixed;inset:0 auto 0 0;width:228px;background:var(--sidebar);border-right:1px solid var(--line);padding:18px 12px 16px;display:flex;flex-direction:column;gap:4px;z-index:5}
+.brand{display:flex;align-items:center;gap:10px;padding:2px 8px 16px;margin-bottom:6px;border-bottom:1px solid var(--line-soft)}
+.logo{width:32px;height:32px;border-radius:9px;background:var(--accent);color:#fff;display:grid;place-items:center;flex-shrink:0;box-shadow:0 2px 8px rgba(37,99,235,.28),inset 0 1px 0 rgba(255,255,255,.22)}
+.logo svg{width:18px;height:18px;stroke-width:2.2}
+.brand-name{font-size:15.5px;font-weight:680;letter-spacing:-.02em;color:var(--ink)}
+.nav-label{font-size:11px;font-weight:600;color:#94a3b8;padding:10px 10px 4px;letter-spacing:.04em}
+.nav{display:grid;gap:3px}
+.nav button,.nav a{display:flex;align-items:center;gap:10px;padding:9px 11px;color:var(--ink-2);background:transparent;border:0;border-radius:9px;text-align:left;text-decoration:none;font-size:13px;font-weight:500;transition:background-color .16s var(--ease),color .16s var(--ease),box-shadow .16s var(--ease)}
+.nav button svg,.nav a svg{color:#64748b;transition:color .16s var(--ease)}
+.nav button:hover,.nav a:hover{background:#eef2f7;color:var(--ink);text-decoration:none}
+.nav button:hover svg,.nav a:hover svg{color:var(--ink-2)}
+.nav button[aria-current=page]{background:var(--accent-soft);color:var(--accent-hover);font-weight:600;box-shadow:inset 0 0 0 1px rgba(37,99,235,.15)}
+.nav button[aria-current=page] svg{color:var(--accent)}
+.nav-divider{height:1px;background:var(--line-soft);margin:10px 8px 4px}
+.sidebar-bottom{margin-top:auto;padding:12px 10px 2px;border-top:1px solid var(--line-soft)}
+.local-label{font-size:12.5px;color:var(--ink-2);display:flex;align-items:center;gap:9px;font-weight:520}
+
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#94a3b8;flex-shrink:0;transition:background-color .2s var(--ease),box-shadow .2s var(--ease)}
+.dot[data-state=ok]{background:var(--ok-dot);box-shadow:0 0 0 3px rgba(16,185,129,.2)}
+.dot[data-state=warning]{background:var(--warn-dot);box-shadow:0 0 0 3px rgba(245,158,11,.2)}
+.dot[data-state=error]{background:var(--err-dot);box-shadow:0 0 0 3px rgba(244,63,94,.2)}
+
+.main{grid-column:2;min-width:0;display:flex;flex-direction:column}
+.topbar{position:sticky;top:0;z-index:4;height:56px;display:flex;justify-content:space-between;align-items:center;padding:0 28px;border-bottom:1px solid var(--line);background:rgba(255,255,255,.86);backdrop-filter:blur(12px);gap:12px}
+.breadcrumbs{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+.breadcrumbs strong{color:var(--ink);font-weight:600}
+.top-actions{display:flex;align-items:center;gap:10px}
+.version{background:var(--surface-2);border:1px solid var(--line);padding:3px 9px;border-radius:999px;font-size:11.5px;color:var(--muted);font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+.update-meta-row{display:flex;justify-content:space-between;gap:24px;padding:6px 0}.dialog-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:24px}#update-details{display:block}#update-message{margin-top:16px}
+
+.btn{display:inline-flex;justify-content:center;align-items:center;gap:6px;border:1px solid var(--border);background:var(--surface);color:var(--ink);height:34px;padding:0 14px;border-radius:var(--radius-sm);font-size:13px;font-weight:540;white-space:nowrap;line-height:1;box-shadow:var(--shadow-sm);transition:background-color .16s var(--ease),border-color .16s var(--ease),color .16s var(--ease),box-shadow .16s var(--ease),transform .12s var(--ease)}
+.btn svg{width:15px;height:15px}
+.btn:hover:not(:disabled){background:#f8fafc;border-color:var(--border-hover);box-shadow:0 2px 6px rgba(15,23,42,.06)}
+.btn:active:not(:disabled){transform:translateY(.5px)}
+.btn.primary{background:var(--accent);color:#fff;border-color:var(--accent);box-shadow:0 1px 2px rgba(37,99,235,.22),inset 0 1px 0 rgba(255,255,255,.18)}
+.btn.primary:hover:not(:disabled){background:var(--accent-hover);border-color:var(--accent-hover);box-shadow:0 4px 12px -2px rgba(37,99,235,.36),inset 0 1px 0 rgba(255,255,255,.16)}
+.btn.ghost{background:transparent;border-color:transparent;color:var(--ink-2);box-shadow:none}
+.btn.ghost:hover:not(:disabled){background:#eef2f7;color:var(--ink);box-shadow:none}
+.btn.danger{color:var(--err-ink);background:var(--err-bg);border-color:var(--err-line);box-shadow:none}
+.btn.danger:hover:not(:disabled){background:#ffe4e6;border-color:#fda4af}
+.btn.small{height:30px;padding:0 11px;font-size:12.5px}
+
+.content{width:100%;max-width:1180px;margin:0 auto;padding:24px 28px 96px}
+[data-page]:not([hidden]){animation:pageIn .18s var(--ease)}
+@keyframes pageIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.page-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;gap:12px;min-height:34px}
+.page-heading h1{font-size:20px;letter-spacing:-.02em;margin:0;font-weight:660;line-height:1.3;color:var(--ink)}
+.heading-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}
+
+.pill{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;background:#f1f5f9;border:1px solid rgba(15,23,42,.08);color:var(--ink-2);font-size:12px;font-weight:550;white-space:nowrap;line-height:1.35}
+.pill[data-state=ok]{color:var(--ok-ink);background:var(--ok-bg);border-color:var(--ok-line)}
+.pill[data-state=warning]{color:var(--warn-ink);background:var(--warn-bg);border-color:var(--warn-line)}
+.pill[data-state=error]{color:var(--err-ink);background:var(--err-bg);border-color:var(--err-line)}
+
+.notice{display:flex;align-items:center;gap:10px;padding:11px 15px;border:1px solid var(--accent-border);border-radius:10px;background:var(--accent-soft);color:#1e40af;font-size:13px;margin-bottom:18px;overflow-wrap:anywhere;box-shadow:var(--shadow-sm)}
+.notice[data-state=ok]{border-color:var(--ok-line);background:var(--ok-bg);color:var(--ok-ink)}
+.notice[data-state=loading]{border-color:var(--line);background:var(--surface);color:var(--ink-2)}
+.notice[data-state=error]{border-color:var(--err-line);background:var(--err-bg);color:var(--err-ink)}
+.notice[data-state=warning]{border-color:var(--warn-line);background:var(--warn-bg);color:var(--warn-ink)}
+.notice svg{width:16px;height:16px;flex-shrink:0}
+.notice[data-state=loading] svg{animation:spin .9s linear infinite}
+.grow{flex:1;min-width:0}
+
+.validation-summary{border:1px solid var(--err-line);border-radius:10px;padding:14px 16px;margin-bottom:18px;background:var(--err-bg);color:var(--err-ink);overflow-wrap:anywhere;box-shadow:var(--shadow-sm)}
+.validation-summary strong{font-size:13.5px;display:block}
+.validation-summary p{margin:3px 0 8px;font-size:12.5px;color:#9f1239}
+.validation-summary ul{padding-left:18px;margin:0;display:grid;gap:3px}
+.validation-summary button{border:0;background:none;color:var(--err-ink);text-align:left;font-size:12.5px;padding:3px 0;text-decoration:underline;text-underline-offset:3px;white-space:normal;overflow-wrap:anywhere}
+.field-error{color:var(--err-ink)!important;font-size:12px;line-height:1.45;display:block;flex-basis:100%;margin-top:2px}
+[aria-invalid=true]{border-color:var(--err-dot)!important;box-shadow:0 0 0 3px rgba(244,63,94,.14)}
+[aria-invalid=true]+.switch-track{outline:2px solid var(--err-dot);outline-offset:2px}
+
+.setup-guide{display:flex;align-items:center;justify-content:space-between;gap:14px 18px;flex-wrap:wrap;margin-bottom:18px;background:var(--accent-soft);border:1px solid var(--accent-border);border-radius:var(--radius);padding:14px 18px;color:#1e3a8a}
+.setup-guide div{flex:1 1 260px}
+.setup-guide strong{font-size:14px;display:block;font-weight:620}
+.setup-guide p{margin:2px 0 0;font-size:12.5px;color:#1d4ed8}
+.setup-help{margin:0 0 16px;font-size:13px;color:var(--ink-2);overflow-wrap:anywhere}
+.setup-help a{color:var(--accent);font-weight:550;text-decoration:underline;text-underline-offset:3px}
+
+.card{border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);box-shadow:var(--shadow);overflow:hidden;transition:box-shadow .2s var(--ease),border-color .2s var(--ease)}
+.card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line-soft);background:var(--surface)}
+.card-head h2{font-size:14px;font-weight:630;margin:0;color:var(--ink);display:flex;gap:9px;align-items:center}
+.card-head p{font-size:12px;color:var(--muted);margin:2px 0 0}
+.card-body{padding:18px}
+.space-top{margin-top:18px}
+.stack{display:grid;gap:18px;align-content:start}
+.grid-2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}
+.grid-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.overview-split{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:18px;align-items:start}
+
+.icon-chip{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;flex-shrink:0;background:var(--accent-soft);color:var(--accent)}
+.icon-chip svg{width:15px;height:15px}
+.icon-chip.green{background:var(--ok-bg);color:var(--ok-ink)}
+.icon-chip.violet{background:var(--violet-bg);color:var(--violet-ink)}
+.icon-chip.amber{background:var(--warn-bg);color:var(--warn-ink)}
+
+.runtime-card{border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);box-shadow:var(--shadow);overflow:hidden}
+.runtime-top{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 20px;flex-wrap:wrap}
+.runtime-leading{display:flex;align-items:center;gap:14px;min-width:0;flex:1 1 280px}
+.runtime-badge-icon{width:42px;height:42px;border-radius:11px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;flex-shrink:0;box-shadow:inset 0 0 0 1px rgba(37,99,235,.14)}
+.runtime-badge-icon svg{width:20px;height:20px}
+.runtime-top h2{margin:0;font-size:16px;font-weight:650;color:var(--ink);line-height:1.35}
+.runtime-top p{margin:3px 0 0;font-size:12.5px;color:var(--muted)}
+.runtime-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex-shrink:0}
+.runtime-meta{display:flex;align-items:center;gap:20px;flex-wrap:wrap;padding:11px 20px;border-top:1px solid var(--line-soft);background:var(--surface-2);font-size:12.5px;color:var(--muted)}
+.runtime-meta span{display:inline-flex;align-items:center;gap:7px}
+.runtime-meta strong{font-weight:580;color:var(--ink-2)}
+.runtime-detail{padding:11px 20px;border-top:1px solid var(--warn-line);background:var(--warn-bg);color:var(--warn-ink);font-size:12.5px;line-height:1.55;overflow-wrap:anywhere}
+
+.stat{padding:16px 18px;display:flex;align-items:center;gap:14px}
+.stat-icon{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;flex-shrink:0;background:var(--accent-soft);color:var(--accent)}
+.stat-icon svg{width:19px;height:19px}
+.stat-icon.green{background:var(--ok-bg);color:var(--ok-ink)}
+.stat-icon.violet{background:var(--violet-bg);color:var(--violet-ink)}
+.stat-body{min-width:0}
+.stat-title{font-size:12px;color:var(--muted);font-weight:520}
+.stat-value{font-size:21px;font-weight:680;line-height:1.25;color:var(--ink);font-variant-numeric:tabular-nums;margin-top:2px}
+.stat-value small{font-size:12px;font-weight:450;margin-left:5px;color:var(--muted)}
+.stat-sub{font-size:12px;color:var(--muted);margin-top:2px}
+
+.quick-workspaces{display:grid}
+.workspace-row{display:flex;align-items:center;gap:12px;padding:12px 18px;border-bottom:1px solid var(--line-soft);transition:background-color .14s var(--ease)}
+.workspace-row:hover{background:var(--surface-2)}
+.workspace-row:last-child{border-bottom:0}
+.folder-icon{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent);flex-shrink:0}
+.workspace-row strong{font-size:13px;display:block;font-weight:600;color:var(--ink)}
+.workspace-row .path{display:block;color:var(--muted);font-size:12px;overflow-wrap:anywhere;margin-top:2px}
+.empty{text-align:center;color:var(--muted);font-size:13px;padding:24px 18px}
+
+.field{display:flex;flex-direction:column;gap:6px}
+.field>label,.field-label{font-size:12.5px;color:var(--ink-2);font-weight:580}
+.field small,.help{font-size:12px;line-height:1.5;color:var(--muted);display:block;margin:0}
+.field-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:15px}
+.field.full{grid-column:1/-1}
+.input-unit{display:flex;align-items:stretch;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface);box-shadow:inset 0 1px 1px rgba(15,23,42,.02);overflow:hidden;transition:border-color .16s var(--ease),box-shadow .16s var(--ease)}
+.input-unit:hover{border-color:var(--border-hover)}
+.input-unit:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-ring)}
+.input-unit input{border:0;border-radius:0;box-shadow:none;flex:1;min-width:0;background:transparent}
+.input-unit input:focus{box-shadow:none}
+.input-unit input[aria-invalid=true]{box-shadow:none}
+.input-unit:has(input[aria-invalid=true]){border-color:var(--err-dot);box-shadow:0 0 0 3px rgba(244,63,94,.14)}
+.unit-tag{display:inline-flex;align-items:center;padding:0 11px;font-size:12px;font-weight:560;color:var(--muted);background:var(--surface-2);border-left:1px solid var(--line);user-select:none;flex-shrink:0}
+.preset-row{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap}
+.preset-row .field{flex:1 1 200px}
+.mono{font-family:ui-monospace,"Cascadia Mono",SFMono-Regular,Consolas,monospace;font-size:12px;overflow-wrap:anywhere}
+
+.meta-row{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:9px 0;font-size:13px;border-bottom:1px solid var(--line-soft)}
+.meta-row:first-child{padding-top:0}
+.meta-row:last-child{border-bottom:0;padding-bottom:0}
+.meta-row>span{color:var(--muted);flex-shrink:0}
+.meta-row>strong{font-weight:560;text-align:right;color:var(--ink);overflow-wrap:anywhere}
+
+.feature{display:flex;align-items:center;gap:13px;padding:15px 18px;border-bottom:1px solid var(--line-soft)}
+.feature:last-child{border-bottom:0}
+.feature h3{font-size:13.5px;margin:0;font-weight:620;color:var(--ink)}
+.feature p{font-size:12px;color:var(--muted);margin:2px 0 0;line-height:1.45}
+.feature-symbol{width:36px;height:36px;background:var(--accent-soft);border-radius:9px;color:var(--accent);display:grid;place-items:center;flex-shrink:0}
+.feature-symbol.violet{background:var(--violet-bg);color:var(--violet-ink)}
+.feature-symbol.green{background:var(--ok-bg);color:var(--ok-ink)}
+.feature-extra{padding:14px 18px;background:var(--surface-2);border-bottom:1px solid var(--line-soft)}
+.feature-extra:last-child{border-bottom:0}
+.legacy-execution{padding:11px 18px;background:var(--warn-bg);border-bottom:1px solid var(--warn-line);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.legacy-execution p{font-size:12.5px;color:var(--warn-ink);margin:0}
+
+.switch{position:relative;display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-size:12.5px;color:var(--ink-2);flex-shrink:0;flex-wrap:wrap}
+.switch input{position:absolute;opacity:0;width:40px;height:22px;padding:0;margin:0;min-height:0;cursor:pointer}
+.switch-track{pointer-events:none;width:38px;height:22px;border-radius:999px;background:#cbd5e1;transition:background-color .2s var(--ease);position:relative;display:inline-block}
+.switch-track::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(15,23,42,.24);transition:transform .2s var(--ease)}
+.switch input:checked+.switch-track{background:var(--accent)}
+.switch input:checked+.switch-track::after{transform:translateX(16px)}
+.switch input:focus-visible+.switch-track{outline:2px solid var(--accent);outline-offset:2px}
+.switch input:disabled+.switch-track{opacity:.45}
+.switch-text{min-width:38px}
+
+.workspace-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.workspace-edit-head{padding:14px 18px;display:flex;align-items:center;gap:11px;border-bottom:1px solid var(--line-soft);background:var(--surface)}
+.workspace-edit-head h2{font-size:14px;margin:0;font-weight:630;overflow-wrap:anywhere;color:var(--ink)}
+.workspace-id{font-size:11.5px;color:var(--muted);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere}
+.workspace-edit-body{padding:18px;display:grid;gap:13px}
+.workspace-options{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:11px;border-top:1px solid var(--line-soft)}
+.workspace-options>span{font-size:13px;color:var(--ink-2)}
+.remove-workspace{padding:10px 18px;background:var(--surface-2);display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid var(--line-soft);font-size:12px;color:var(--muted)}
+.add-workspace{min-height:124px;border:1.5px dashed rgba(37,99,235,.28);border-radius:var(--radius);background:rgba(255,255,255,.72);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:var(--accent);transition:background-color .18s var(--ease),border-color .18s var(--ease),transform .18s var(--ease)}
+.add-workspace:hover:not(:disabled){background:var(--accent-soft);border-color:var(--accent);transform:translateY(-1px)}
+.add-workspace svg{width:22px;height:22px}
+.add-workspace strong{font-size:13.5px;font-weight:600}
+
+.secret-row{display:flex;align-items:center;gap:8px}
+.secret-row input{flex:1}
+.secret-state{font-size:11.5px;color:var(--muted);font-weight:500;margin-left:8px}
+
+.access-card .card-body{display:grid;gap:14px}
+.access-actions{display:flex;gap:10px;flex-wrap:wrap}
+.access-explain{font-size:12.5px;color:var(--ink-2);line-height:1.55;padding:10px 14px;border-radius:9px;background:var(--surface-2);border:1px solid var(--line-soft)}
+.access-summary{display:grid;gap:8px}
+.access-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:10px 14px;border:1px solid var(--line);border-radius:9px;background:var(--surface);font-size:13px;transition:background-color .14s var(--ease)}
+.access-row:hover{background:var(--surface-2)}
+.access-row strong{font-weight:600;color:var(--ink)}
+.access-row span{color:var(--ink-2);text-align:right;overflow-wrap:anywhere}
+
+.status-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.status-cell{padding:12px 14px;border:1px solid var(--line-soft);border-radius:10px;background:var(--surface-2)}
+.status-cell span{font-size:11.5px;color:var(--muted);display:block}
+.status-cell strong{font-size:13.5px;font-weight:620;color:var(--ink);display:block;margin-top:3px}
+
+.savebar{position:fixed;bottom:0;left:228px;right:0;background:rgba(255,255,255,.92);backdrop-filter:blur(12px);border-top:1px solid var(--line);box-shadow:0 -4px 18px rgba(15,23,42,.04);z-index:4;padding:11px 28px;display:flex;justify-content:space-between;gap:12px;align-items:center}
+.save-state{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--ink-2);min-width:0}
+.save-state svg{color:var(--ok-dot);width:17px;height:17px}
+.save-state strong{font-weight:620;color:var(--ink);display:block;line-height:1.35}
+.save-state small{display:block;font-size:11.5px;color:var(--muted)}
+.save-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+
+.toast{position:fixed;right:24px;bottom:74px;max-width:min(420px,calc(100vw - 24px));background:#0f172a;color:#f8fafc;padding:11px 16px;border-radius:10px;box-shadow:0 12px 32px rgba(15,23,42,.24);z-index:20;font-size:13px;overflow-wrap:anywhere;display:flex;align-items:flex-start;gap:12px;animation:pageIn .18s var(--ease)}
+.toast[data-state=error]{background:#9f1239}
+.toast button{color:inherit;background:none;border:0;font-size:17px;line-height:1;padding:0 2px;opacity:.82}
+.toast button:hover{opacity:1}
+
+.dialog{border:1px solid var(--line);border-radius:14px;padding:0;max-width:480px;width:calc(100% - 24px);color:var(--ink);box-shadow:0 20px 56px rgba(15,23,42,.24)}
+.dialog::backdrop{background:rgba(15,23,42,.42);backdrop-filter:blur(3px)}
+.dialog-body{padding:22px}
+.dialog-head{display:flex;align-items:center;gap:11px;margin-bottom:10px}
+.dialog-icon{display:grid;place-items:center;width:36px;height:36px;border-radius:10px;background:var(--warn-bg);color:var(--warn-ink);border:1px solid var(--warn-line);flex-shrink:0}
+.dialog h2{font-size:16.5px;margin:0;font-weight:650}
+.dialog p{font-size:13px;color:var(--ink-2);margin:0 0 12px}
+.dialog ul{font-size:12.5px;color:var(--ink);padding-left:18px;margin:0;line-height:1.65;display:grid;gap:5px;overflow-wrap:anywhere}
+.dialog-footer{border-top:1px solid var(--line-soft);padding:13px 22px;display:flex;justify-content:flex-end;gap:8px;background:var(--surface-2)}
+
+.verify-box{margin-top:12px;display:grid;gap:8px}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+@media(max-width:980px){
+  .overview-split,.workspace-grid,.grid-2{grid-template-columns:1fr}
+}
+@media(max-width:820px){
+  .layout{display:block}
+  .sidebar{position:sticky;top:0;width:100%;height:auto;border-right:0;border-bottom:1px solid var(--line);padding:10px 14px;gap:8px;background:rgba(251,252,254,.94);backdrop-filter:blur(10px)}
+  .brand{padding:0 2px 6px;margin:0;border-bottom:0;justify-content:space-between}
+  .nav-label,.nav-divider,.sidebar-bottom{display:none}
+  .nav-bar{display:flex;flex-wrap:wrap;gap:5px}
+  .nav{display:flex;flex-wrap:wrap;gap:5px}
+  .nav button,.nav a{padding:6px 10px;white-space:nowrap;font-size:12.5px;border-radius:8px}
+  .topbar{position:static;height:48px;padding:0 16px}
+  .content{padding:18px 16px 124px}
+  .savebar{left:0;padding:11px 16px;flex-direction:column;align-items:stretch;gap:8px}
+  .save-actions{justify-content:stretch;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+  .toast{bottom:124px;right:12px}
+}
+@media(max-width:560px){
+  .grid-3{grid-template-columns:1fr}
+  .field-grid{grid-template-columns:1fr}
+  .field.full{grid-column:auto}
+  .status-grid{grid-template-columns:1fr}
+  .runtime-actions{width:100%}
+  .runtime-actions .btn{flex:1}
+}
 </style>
 </head>
 <body>
 <div class="layout">
 <aside class="sidebar" aria-label="主导航">
-  <div class="brand"><div class="logo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m3 7 4 10 5-8 5 8 4-10M3 7h4m10 0h4"/></svg></div><div class="brand-copy"><div class="brand-name">WebCodex</div><div class="brand-caption">LOCAL CONTROL</div></div></div>
-  <div class="nav-label">工作台</div>
-  <nav class="nav">
-    <button type="button" data-nav="overview" aria-current="page" aria-label="概览"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>概览</span></button>
-    <button type="button" data-nav="workspaces" aria-label="工作区"><svg viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/><path d="M3 9h18"/></svg><span>工作区</span></button>
-    <button type="button" data-nav="features" aria-label="功能与权限"><svg viewBox="0 0 24 24"><path d="m12 3 8 3v5c0 5-5 9-8 10-3-1-8-5-8-10V6l8-3Z"/><path d="m8 12 3 3 5-6"/></svg><span>功能与权限</span></button>
-    <button type="button" data-nav="connection" aria-label="连接设置"><svg viewBox="0 0 24 24"><path d="m10 13 4-4M8 15l-1 1a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0m2 3 1-1a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0" transform="translate(1 1)"/></svg><span>连接设置</span></button>
-    <button type="button" data-nav="advanced" aria-label="高级设置"><svg viewBox="0 0 24 24"><path d="M4 7h9m4 0h3M4 17h3m4 0h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span>高级设置</span></button>
-  </nav>
-  <div class="nav-divider"></div><div class="nav-label">工具</div>
-  <nav class="nav"><a href="/files" aria-label="文件与会话"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Z"/><path d="M14 2v6h6M8 13h8m-8 4h5"/></svg><span>文件与会话</span></a></nav>
-  <div class="sidebar-bottom"><div class="local-label"><span id="local-dot" class="dot"></span><span id="local-status">正在连接本机</span></div><div class="sidebar-note">配置只保存在这台设备<br>浏览器仅连接本机服务</div></div>
+  <div class="brand"><div class="logo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m3 7 4 10 5-8 5 8 4-10M3 7h4m10 0h4"/></svg></div><div class="brand-name">WebCodex</div></div>
+  <div class="nav-bar">
+    <div class="nav-label">管理</div>
+    <nav class="nav">
+      <button type="button" data-nav="overview" aria-current="page" aria-label="概览"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>概览</span></button>
+      <button type="button" data-nav="workspaces" aria-label="工作区"><svg viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/><path d="M3 9h18"/></svg><span>工作区</span></button>
+      <button type="button" data-nav="features" aria-label="功能与权限"><svg viewBox="0 0 24 24"><path d="m12 3 8 3v5c0 5-5 9-8 10-3-1-8-5-8-10V6l8-3Z"/><path d="m8 12 3 3 5-6"/></svg><span>功能与权限</span></button>
+      <button type="button" data-nav="connection" aria-label="连接设置"><svg viewBox="0 0 24 24"><path d="m10 13 4-4M8 15l-1 1a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0m2 3 1-1a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0" transform="translate(1 1)"/></svg><span>连接设置</span></button>
+      <button type="button" data-nav="advanced" aria-label="高级设置"><svg viewBox="0 0 24 24"><path d="M4 7h9m4 0h3M4 17h3m4 0h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span>高级设置</span></button>
+    </nav>
+    <div class="nav-divider"></div>
+    <div class="nav-label">浏览</div>
+    <nav class="nav"><a href="/files" aria-label="文件与会话"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Z"/><path d="M14 2v6h6M8 13h8m-8 4h5"/></svg><span>文件与会话</span></a></nav>
+  </div>
+  <div class="sidebar-bottom"><div class="local-label"><span id="local-dot" class="dot"></span><span id="local-status">正在连接本机</span></div></div>
 </aside>
 <div class="main">
-  <header class="topbar"><div class="breadcrumbs"><span>控制中心</span><span aria-hidden="true">/</span><strong id="breadcrumb">概览</strong></div><div class="top-actions"><span class="privacy-label"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>本机安全连接</span><span id="version" class="version">${VERSION}</span><button id="refresh" type="button" class="btn ghost small"><svg viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6 6a8 8 0 0 1 13 3M5 15a8 8 0 0 0 13 3"/></svg>刷新</button></div></header>
+  <header class="topbar">
+    <div class="breadcrumbs"><span>控制中心</span><span aria-hidden="true">/</span><strong id="breadcrumb">概览</strong></div>
+    <div class="top-actions"><span id="version" class="version">${VERSION}</span><button id="update-check" type="button" class="btn small" ${options.updates ? '' : 'hidden'}>检查更新</button><button id="refresh" type="button" class="btn small"><svg viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6 6a8 8 0 0 1 13 3M5 15a8 8 0 0 0 13 3"/></svg>刷新</button></div>
+  </header>
   <main class="content" id="main-content">
-  <div id="global-notice" class="notice" role="status" aria-live="polite"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v1"/></svg><span id="notice-text" class="grow">正在读取本机配置与运行状态…</span></div>
-  <section id="validation-summary" class="validation-summary" role="alert" aria-live="assertive" aria-labelledby="validation-heading" hidden><strong id="validation-heading">请修正以下设置</strong><p>点击问题可跳转到对应字段。配置未保存，服务未重启。</p><ul id="validation-list"></ul></section>
+  <div id="global-notice" class="notice" data-state="loading" role="status" aria-live="polite"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v1"/></svg><span id="notice-text" class="grow">正在读取本机配置与运行状态…</span></div>
+  <section id="validation-summary" class="validation-summary" role="alert" aria-live="assertive" aria-labelledby="validation-heading" hidden><strong id="validation-heading">请修正以下设置</strong><p>点击条目跳转对应字段；当前未保存、未重启。</p><ul id="validation-list"></ul></section>
+
   <section data-page="overview" aria-labelledby="overview-heading">
-    <div class="page-heading"><div><div class="eyebrow">YOUR LOCAL WORKSPACE</div><h1 id="overview-heading">本机概览</h1><p>查看连接状态，管理 ChatGPT 可以使用的文件夹和功能。</p></div><div class="heading-actions"><span id="overview-draft" class="pill">配置已同步</span></div></div>
+    <div class="page-heading"><h1 id="overview-heading">概览</h1><div class="heading-actions"><span id="overview-draft" class="pill">配置已同步</span></div></div>
     <section id="setup-guide" class="setup-guide" aria-labelledby="setup-heading" hidden>
-      <div><strong id="setup-heading">下一步，连接 ChatGPT</strong><p>在连接设置中启用官方隧道，填写 Tunnel ID 和 API key。保存配置后，回到这里启动服务。</p></div>
-      <button type="button" class="btn primary" id="setup-connection" data-goto="connection">去连接设置 →</button>
+      <div><strong id="setup-heading">尚未配置官方隧道</strong><p>在连接设置中启用隧道并填写 Tunnel ID 与 API key，保存后启动服务。</p></div>
+      <button type="button" class="btn primary small" id="setup-connection" data-goto="connection">前往连接设置</button>
     </section>
-    <section class="hero" aria-labelledby="runtime-heading"><div class="hero-leading"><div class="hero-icon"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01M16 7h2m-2 10h2"/></svg></div><div><h2 id="runtime-heading">正在获取服务状态</h2><p id="runtime-subtitle">检查本机启动器与官方 MCP 隧道</p></div></div><div class="hero-actions"><button id="runtime-start" class="btn primary" type="button" disabled><svg viewBox="0 0 24 24"><path d="m8 4 12 8-12 8V4Z"/></svg>启动服务</button><button id="runtime-restart" class="btn" type="button" disabled><svg viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6 6a8 8 0 0 1 13 3M5 15a8 8 0 0 0 13 3"/></svg>重启</button><button id="runtime-stop" class="btn ghost" type="button" disabled>停止</button></div><div class="hero-meta"><span><span id="runtime-dot" class="dot"></span><strong id="runtime-state">尚未确认</strong></span><span>设备 <strong id="summary-device">—</strong></span><span>最近检查 <strong id="runtime-updated">—</strong></span></div><div id="runtime-detail" class="runtime-detail" hidden></div></section>
-    <div class="grid-3"><div class="card stat"><div class="stat-icon"><svg viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></svg></div><div><div class="stat-title">已配置工作区</div><div class="stat-value"><span id="stat-workspaces">—</span><small>个本地目录</small></div><div id="stat-workspace-sub" class="stat-sub">等待配置</div></div></div><div class="card stat"><div class="stat-icon green"><svg viewBox="0 0 24 24"><path d="m12 3 8 3v5c0 5-5 9-8 10-3-1-8-5-8-10V6l8-3Z"/><path d="m8 12 3 3 5-6"/></svg></div><div><div class="stat-title">命令执行权限</div><div class="stat-value" id="stat-execution">—</div><div class="stat-sub">以已保存配置为准</div></div></div><div class="card stat"><div class="stat-icon amber"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-7M3 3v6h6m3-2v5l3 2"/></svg></div><div><div class="stat-title">Codex 会话读取</div><div class="stat-value" id="stat-codex">—</div><div class="stat-sub">只读访问本机会话</div></div></div></div>
-    <div class="overview-split space-top"><section class="card"><div class="card-head"><h2>我的工作区</h2><button class="btn ghost small" data-goto="workspaces" type="button">管理工作区 <span aria-hidden="true">↗</span></button></div><div id="overview-workspaces" class="quick-workspaces"><div class="empty">正在载入目录…</div></div></section><section class="card"><div class="card-head"><h2>设备与配置</h2><span class="pill">LOCAL</span></div><div class="card-body"><div id="device-field"></div><div class="space-top"><div class="meta-row"><span>设备标识</span><strong id="device-id" class="mono">—</strong></div><div class="meta-row"><span>配置格式</span><strong id="config-format">—</strong></div><div class="meta-row"><span>当前配置</span><strong id="config-file" class="mono">—</strong></div></div></div></section></div>
-    <div class="overview-tip"><svg viewBox="0 0 24 24"><path d="M9 18h6m-5 3h4M8.5 14.5a6 6 0 1 1 7 0C14 16 14 18 14 18h-4s0-2-1.5-3.5Z"/></svg><div><strong>配置改完，一次生效。</strong> 编辑会保留在当前页面草稿中；保存并重启后，新的 MCP 连接会读取最新配置。</div></div>
+    <section class="runtime-card" aria-labelledby="runtime-heading">
+      <div class="runtime-top">
+        <div class="runtime-leading">
+          <div class="runtime-badge-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01M16 7h2m-2 10h2"/></svg></div>
+          <div class="grow"><h2 id="runtime-heading">正在获取服务状态</h2><p id="runtime-subtitle">检查本机启动器与 MCP 隧道</p></div>
+        </div>
+        <div class="runtime-actions">
+          <button id="runtime-start" class="btn primary" type="button" disabled><svg viewBox="0 0 24 24"><path d="m8 4 12 8-12 8V4Z"/></svg>启动服务</button>
+          <button id="runtime-restart" class="btn" type="button" disabled><svg viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6 6a8 8 0 0 1 13 3M5 15a8 8 0 0 0 13 3"/></svg>重启</button>
+          <button id="runtime-stop" class="btn danger" type="button" disabled>停止</button>
+        </div>
+      </div>
+      <div class="runtime-meta">
+        <span><span id="runtime-dot" class="dot"></span><strong id="runtime-state">尚未确认</strong></span>
+        <span>设备 <strong id="summary-device">—</strong></span>
+        <span>最近检查 <strong id="runtime-updated" class="num">—</strong></span>
+      </div>
+      <div id="runtime-detail" class="runtime-detail" hidden></div>
+    </section>
+
+    <div class="grid-3 space-top">
+      <div class="card stat">
+        <div class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></svg></div>
+        <div class="stat-body"><div class="stat-title">工作区</div><div class="stat-value"><span id="stat-workspaces">—</span><small>个</small></div><div id="stat-workspace-sub" class="stat-sub">等待配置</div></div>
+      </div>
+      <div class="card stat">
+        <div class="stat-icon green" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m12 3 8 3v5c0 5-5 9-8 10-3-1-8-5-8-10V6l8-3Z"/><path d="m8 12 3 3 5-6"/></svg></div>
+        <div class="stat-body"><div class="stat-title">命令执行</div><div class="stat-value" id="stat-execution">—</div></div>
+      </div>
+      <div class="card stat">
+        <div class="stat-icon violet" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-7M3 3v6h6m3-2v5l3 2"/></svg></div>
+        <div class="stat-body"><div class="stat-title">Codex 会话</div><div class="stat-value" id="stat-codex">—</div></div>
+      </div>
+    </div>
+
+    <div class="overview-split space-top">
+      <div class="stack">
+        <section class="card" aria-labelledby="evidence-heading">
+          <div class="card-head"><h2 id="evidence-heading"><span class="icon-chip green" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></span>连接证据</h2><button id="copy-verification" class="btn small" type="button">复制只读测试</button></div>
+          <div class="card-body">
+            <div class="meta-row"><span>本机服务</span><strong id="evidence-local">尚未检查</strong></div>
+            <div class="meta-row"><span>隧道轮询</span><strong id="evidence-poll">尚未检查</strong></div>
+            <div class="meta-row"><span>本次调用</span><strong id="evidence-calls">点击“复制只读测试”开始验证</strong></div>
+            <div class="meta-row"><span>目标工作区</span><strong id="evidence-workspaces">等待配置</strong></div>
+            <div class="meta-row"><span>配置状态</span><strong id="evidence-config">尚未检查</strong></div>
+            <div class="verify-box">
+              <p id="verification-note" class="help">粘贴到启用 WebCodex 的 ChatGPT 对话，核对回执中的设备与版本。</p>
+              <textarea id="verification-request" class="mono" rows="3" aria-label="只读连接测试语句" readonly hidden></textarea>
+            </div>
+          </div>
+        </section>
+        <section class="card" aria-labelledby="overview-workspaces-heading">
+          <div class="card-head"><h2 id="overview-workspaces-heading"><span class="icon-chip" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></svg></span>工作区列表</h2><button class="btn ghost small" data-goto="workspaces" type="button">管理工作区</button></div>
+          <div id="overview-workspaces" class="quick-workspaces"><div class="empty">正在载入目录…</div></div>
+        </section>
+      </div>
+      <div class="stack">
+        <section class="card" aria-labelledby="device-config-heading">
+          <div class="card-head"><h2 id="device-config-heading"><span class="icon-chip violet" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8m-4-4v4"/></svg></span>设备与配置</h2></div>
+          <div class="card-body">
+            <div id="device-field"></div>
+            <div class="space-top">
+              <div class="meta-row"><span>设备标识</span><strong id="device-id" class="mono">—</strong></div>
+              <div class="meta-row"><span>配置格式</span><strong id="config-format">—</strong></div>
+              <div class="meta-row"><span>配置文件</span><strong id="config-file" class="mono">—</strong></div>
+            </div>
+          </div>
+        </section>
+        <section class="card" aria-labelledby="permission-preset-heading">
+          <div class="card-head"><h2 id="permission-preset-heading"><span class="icon-chip amber" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m12 3 8 3v5c0 5-5 9-8 10-3-1-8-5-8-10V6l8-3Z"/></svg></span>权限预设</h2></div>
+          <div class="card-body">
+            <div class="preset-row">
+              <div class="field"><label for="permission-preset">预设模式</label><select id="permission-preset" data-editor="true"><option value="custom">保留自定义</option><option value="read">仅查看（只读）</option><option value="edit">编辑文件（禁用命令）</option><option value="commands">允许本机命令</option></select></div>
+              <button id="apply-permission-preset" type="button" class="btn" data-editor="true">应用到草稿</button>
+            </div>
+            <p class="help space-top">允许本机命令时，程序以当前系统账户权限运行（非沙箱）。应用仅更新草稿，保存并重启后生效。</p>
+          </div>
+        </section>
+      </div>
+    </div>
   </section>
-  <section data-page="workspaces" aria-labelledby="workspaces-heading" hidden><div class="page-heading"><div><div class="eyebrow">WORKSPACES</div><h1 id="workspaces-heading">让每个目录各司其职</h1><p>为不同项目设置名称、路径和独立权限。更改只影响当前设备。</p></div><div class="heading-actions"><button id="add-workspace" class="btn primary" type="button"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>添加工作区</button></div></div><div class="notice"><svg viewBox="0 0 24 24"><path d="m12 3 8 3v5c0 5-5 9-8 10-3-1-8-5-8-10V6l8-3Z"/></svg><span>工作区决定 WebCodex 可以访问的本机范围。移除配置不会删除磁盘上的目录或文件。</span></div><div id="workspace-editors" class="workspace-grid"></div></section>
-  <section data-page="features" aria-labelledby="features-heading" hidden><div class="page-heading"><div><div class="eyebrow">CAPABILITIES & ACCESS</div><h1 id="features-heading">能力，由你决定</h1><p>统一开放本机能力，并用真实落盘测试确认当前账户可以写入。</p></div><div class="heading-actions"><span class="pill">本机策略</span></div></div><section class="card access-card"><div class="card-head"><div><h2>完全本机访问</h2><p>为全部已启用工作区开放写入，并允许运行所有本机程序。</p></div><span id="full-access-status" class="pill">等待配置</span></div><div class="card-body"><div class="access-actions"><button id="enable-full-access" class="btn primary" type="button" data-editor="true">一键完全开放</button><button id="access-check" class="btn" type="button">立即检测实际权限</button></div><div class="access-explain">命令以启动 WebCodex 的操作系统账户运行，可访问该账户有权访问的文件与网络。该设置不会自动触发 UAC，也不能绕过 Windows NTFS 权限。检测会在每个可写工作区创建、读回并删除一个随机临时文件。</div><div id="access-results" class="access-summary"><div class="empty">尚未运行实际权限检测</div></div></div></section><div class="grid-2 space-top"><div class="stack"><section class="card"><div class="card-head"><h2>执行与访问</h2></div><div id="feature-execution"></div><div class="feature-extra"><div class="help">开启后，可运行本机账户有权运行的命令，无需逐个放行。命令以当前账户权限运行，不受系统沙箱隔离。工作区只读保护仍用于 WebCodex 文件操作与作业准入，不能隔离已启动程序对其他路径的访问。</div></div><div id="feature-codex"></div><div id="codex-fields" class="feature-extra"></div><div class="settings-note">会话能力只读取历史记录，不会修改 Codex 会话。</div></section><section class="card"><div class="card-head"><h2>运行诊断</h2></div><div id="feature-diagnostics"></div><div id="diagnostic-fields" class="feature-extra"></div></section></div><div class="stack"><section class="card"><div class="card-head"><h2>文件组件</h2><span class="pill">MCP APPS</span></div><div class="card-body"><div id="widget-fields" class="field-grid"></div><div class="subtle-note"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v1"/></svg>设置影响组件交互。ChatGPT 是否实际读到正文，仍以工具返回的内容与页覆盖为准。</div></div></section><section class="card"><div class="card-head"><h2>权限如何生效</h2></div><div class="card-body"><ul class="info-list"><li>新安装默认允许已配置工作区读写，并启用全部本机命令。</li><li>升级旧配置不会静默扩权，可点击“一键完全开放”。</li><li>保存并重启后，新权限才会加载到 MCP 服务。</li><li>未添加的目录仍需作为工作区登记；系统账户权限始终是上限。</li></ul><button class="btn space-top" data-goto="workspaces" type="button">查看工作区权限 <span aria-hidden="true">↗</span></button></div></section></div></div></section>
-  <section data-page="connection" aria-labelledby="connection-heading" hidden><div class="page-heading"><div><div class="eyebrow">CONNECTION</div><h1 id="connection-heading">连接本机与 ChatGPT</h1><p>统一管理隧道、客户端和访问凭据。已保存的密钥不会回显。</p></div><div class="heading-actions"><span class="privacy-label"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>密钥只写入本机配置</span></div></div><div class="grid-2"><section class="card"><div class="card-head"><div><h2>官方 MCP 隧道</h2><p>通过 Secure MCP Tunnel 连接 ChatGPT</p></div><div id="tunnel-toggle"></div></div><div class="card-body"><p class="setup-help">在 OpenAI 平台<a href="https://platform.openai.com/settings/organization/tunnels" target="_blank" rel="noopener noreferrer">创建或选择隧道</a>，再到同一组织<a href="https://platform.openai.com/settings/organization/api-keys" target="_blank" rel="noopener noreferrer">获取 API key</a>。在下方填入 Tunnel ID 和密钥，打开上方开关。客户端设置通常保留 auto 即可。</p><div id="tunnel-fields" class="field-grid"></div><div id="tunnel-secret" class="space-top"></div></div><div class="settings-note">配置好后，在概览中启动服务。连接状态以实际隧道观测为准。</div></section><div class="stack"><section class="card"><div class="card-head"><h2>传输与本机接口</h2></div><div class="card-body"><div id="transport-fields" class="field-grid"></div><div id="http-secret" class="space-top"></div><div class="subtle-note"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v1"/></svg>官方隧道使用 stdio 启动 MCP。HTTP 端口用于单独运行的本机 HTTP 服务。</div></div></section><section class="card"><div class="card-head"><h2>当前运行信息</h2><button class="btn ghost small" id="connection-refresh" type="button">刷新</button></div><div class="card-body"><div class="status-grid"><div class="status-cell"><span>服务状态</span><strong id="connection-runtime">—</strong></div><div class="status-cell"><span>控制方式</span><strong id="connection-owner">—</strong></div></div><p class="help space-top">从原终端启动的旧服务需要先在原窗口正常停止一次，之后可由此面板管理。</p></div></section></div></div></section>
-  <section data-page="advanced" aria-labelledby="advanced-heading" hidden><div class="page-heading"><div><div class="eyebrow">PREFERENCES</div><h1 id="advanced-heading">为你的设备精细调节</h1><p>调整读取预算、传输容量和运行参数。数值限制由服务统一校验。</p></div><div class="heading-actions"><span class="pill">高级设置</span></div></div><div id="advanced-sections" class="stack"></div></section>
+
+  <section data-page="workspaces" aria-labelledby="workspaces-heading" hidden>
+    <div class="page-heading"><h1 id="workspaces-heading">工作区</h1><div class="heading-actions"><button id="add-workspace" class="btn primary" type="button"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>添加工作区</button></div></div>
+    <div id="workspace-editors" class="workspace-grid"></div>
+  </section>
+
+  <section data-page="features" aria-labelledby="features-heading" hidden>
+    <div class="page-heading"><h1 id="features-heading">功能与权限</h1></div>
+    <section class="card access-card">
+      <div class="card-head"><h2><span class="icon-chip green" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m12 3 8 3v5c0 5-5 9-8 10-3-1-8-5-8-10V6l8-3Z"/><path d="m8 12 3 3 5-6"/></svg></span>完全本机访问</h2><span id="full-access-status" class="pill">等待配置</span></div>
+      <div class="card-body">
+        <div class="access-actions">
+          <button id="enable-full-access" class="btn primary" type="button" data-editor="true">一键完全开放</button>
+          <button id="access-check" class="btn" type="button">检测实际权限</button>
+        </div>
+        <div class="access-explain">命令以当前系统账户权限运行（非沙箱，不触发 UAC，受系统文件权限约束）。权限检测会在可写工作区创建、读回并删除临时文件。</div>
+        <div id="access-results" class="access-summary"><div class="empty">尚未运行权限检测</div></div>
+      </div>
+    </section>
+    <div class="grid-2 space-top">
+      <section class="card">
+        <div class="card-head"><h2><span class="icon-chip" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m4 7 5 5-5 5m9 0h7"/></svg></span>执行与会话</h2></div>
+        <div id="feature-execution"></div>
+        <div class="feature-extra"><p class="help">开启后可运行当前账户有权执行的命令，不受沙箱隔离；工作区只读保护不隔离已启动进程。</p></div>
+        <div id="feature-codex"></div>
+        <div id="codex-fields" class="feature-extra"></div>
+      </section>
+      <div class="stack">
+        <section class="card">
+          <div class="card-head"><h2><span class="icon-chip violet" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span>运行诊断</h2></div>
+          <div id="feature-diagnostics"></div>
+          <div id="diagnostic-fields" class="feature-extra"></div>
+        </section>
+        <section class="card">
+          <div class="card-head"><h2><span class="icon-chip amber" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Z"/><path d="M14 2v6h6"/></svg></span>文件组件</h2></div>
+          <div class="card-body"><div id="widget-fields" class="field-grid"></div></div>
+        </section>
+      </div>
+    </div>
+  </section>
+
+  <section data-page="connection" aria-labelledby="connection-heading" hidden>
+    <div class="page-heading"><h1 id="connection-heading">连接设置</h1></div>
+    <div class="grid-2">
+      <section class="card">
+        <div class="card-head"><h2><span class="icon-chip" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m10 13 4-4M8 15l-1 1a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0m2 3 1-1a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0" transform="translate(1 1)"/></svg></span>官方 MCP 隧道</h2><div id="tunnel-toggle"></div></div>
+        <div class="card-body">
+          <p class="setup-help">在 OpenAI 平台管理<a href="https://platform.openai.com/settings/organization/tunnels" target="_blank" rel="noopener noreferrer">隧道</a>与<a href="https://platform.openai.com/settings/organization/api-keys" target="_blank" rel="noopener noreferrer">API key</a>。</p>
+          <div id="tunnel-fields" class="field-grid"></div>
+          <div id="tunnel-secret" class="space-top"></div>
+        </div>
+      </section>
+      <div class="stack">
+        <section class="card">
+          <div class="card-head"><h2><span class="icon-chip violet" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/></svg></span>传输与本机接口</h2></div>
+          <div class="card-body">
+            <div id="transport-fields" class="field-grid"></div>
+            <div id="http-secret" class="space-top"></div>
+          </div>
+        </section>
+        <section class="card">
+          <div class="card-head"><h2><span class="icon-chip green" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>当前运行信息</h2><button class="btn small" id="connection-refresh" type="button">刷新</button></div>
+          <div class="card-body">
+            <div class="status-grid">
+              <div class="status-cell"><span>服务状态</span><strong id="connection-runtime">—</strong></div>
+              <div class="status-cell"><span>控制方式</span><strong id="connection-owner">—</strong></div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </section>
+
+  <section data-page="advanced" aria-labelledby="advanced-heading" hidden>
+    <div class="page-heading"><h1 id="advanced-heading">高级设置</h1></div>
+    <div id="advanced-sections" class="stack"></div>
+  </section>
   </main>
-  <footer class="savebar"><div class="save-state"><svg id="save-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg><div><span id="save-summary">等待载入配置</span><small id="save-note">更改会先保留在本页草稿中</small></div></div><div class="save-actions"><button id="discard" type="button" class="btn ghost discard-button" disabled>撤销更改</button><button id="validate" type="button" class="btn" disabled>检查配置</button><button id="save" type="button" class="btn" disabled>保存配置</button><button id="save-restart" type="button" class="btn primary" disabled><svg viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6 6a8 8 0 0 1 13 3M5 15a8 8 0 0 0 13 3"/></svg>保存并重启</button></div></footer>
+
+  <footer class="savebar">
+    <div class="save-state"><svg id="save-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg><div><strong id="save-summary">等待载入配置</strong><small id="save-note">更改先保留在本页草稿</small></div></div>
+    <div class="save-actions">
+      <button id="discard" type="button" class="btn ghost discard-button" disabled>撤销更改</button>
+      <button id="validate" type="button" class="btn" disabled>检查配置</button>
+      <button id="save" type="button" class="btn" disabled>保存配置</button>
+      <button id="save-restart" type="button" class="btn primary" disabled><svg viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6 6a8 8 0 0 1 13 3M5 15a8 8 0 0 0 13 3"/></svg>保存并重启</button>
+    </div>
+  </footer>
 </div></div>
+
 <div id="toast" class="toast" role="status" aria-live="polite" hidden><span id="toast-text" class="grow"></span><button id="toast-close" type="button" aria-label="关闭通知">×</button></div>
-<dialog id="confirm-dialog" class="dialog" aria-labelledby="dialog-heading"><div class="dialog-body"><div class="dialog-icon"><svg viewBox="0 0 24 24"><path d="m12 3 8 3v5c0 5-5 9-8 10-3-1-8-5-8-10V6l8-3Z"/><path d="M12 8v5m0 3h.01"/></svg></div><h2 id="dialog-heading">确认配置变更</h2><p id="dialog-description"></p><ul id="dialog-changes"></ul></div><div class="dialog-footer"><button id="dialog-cancel" type="button" class="btn">返回检查</button><button id="dialog-confirm" type="button" class="btn primary">确认保存</button></div></dialog>
+<dialog id="update-dialog" class="dialog" aria-labelledby="update-heading"><div class="dialog-body"><div class="dialog-head"><h2 id="update-heading">WebCodex 在线升级</h2><button id="update-close" class="icon-btn" type="button" aria-label="关闭">×</button></div><p id="update-message" role="status">正在连接 XJB 更新源…</p><div id="update-details" class="runtime-meta"></div><div class="dialog-actions"><button id="update-cancel" class="btn" type="button">稍后</button><button id="update-install" class="btn primary" type="button" disabled>下载并安装</button></div></div></dialog>
+<dialog id="confirm-dialog" class="dialog" aria-labelledby="dialog-heading">
+  <div class="dialog-body">
+    <div class="dialog-head"><div class="dialog-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m12 3 8 3v5c0 5-5 9-8 10-3-1-8-5-8-10V6l8-3Z"/><path d="M12 8v5m0 3h.01"/></svg></div><h2 id="dialog-heading">确认配置变更</h2></div>
+    <p id="dialog-description"></p>
+    <ul id="dialog-changes"></ul>
+  </div>
+  <div class="dialog-footer"><button id="dialog-cancel" type="button" class="btn">取消</button><button id="dialog-confirm" type="button" class="btn primary">确认</button></div>
+</dialog>
 <script>
 (() => {
   'use strict';
@@ -72,31 +561,31 @@ export function renderLocalAdmin(): string {
   const put = (id, value) => { $(id).textContent = value === undefined || value === null || value === '' ? '—' : String(value); };
   const svg = name => { const node = document.createElementNS('http://www.w3.org/2000/svg','svg'); node.setAttribute('viewBox','0 0 24 24'); node.setAttribute('aria-hidden','true'); const p = document.createElementNS('http://www.w3.org/2000/svg','path'); const icons = { folder:'M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z', terminal:'m4 7 5 5-5 5m9 0h7', history:'M3 12a9 9 0 1 0 3-7M3 3v6h6m3-2v5l3 2', activity:'M3 12h4l3-8 4 16 3-8h4', plus:'M12 5v14M5 12h14', lock:'M6 10h12v11H6V10Zm2 0V7a4 4 0 0 1 8 0v3' }; p.setAttribute('d',icons[name] || icons.folder); node.append(p); return node; };
   const storageKey = 'webcodex.local-panel.token.v1';
-  const state = { token:'',baseline:null,draft:null,revision:'',readOnly:{},secretStatus:{},secrets:{},busy:false,page:'overview',runtime:{},runtimeLoaded:false,runtimeSequence:0,accessCheck:null,configPath:'',format:'',restartRequired:false,reloadRequired:false,loadSequence:0,errors:[],pendingFocus:null };
+  const state = { token:'',baseline:null,draft:null,revision:'',readOnly:{},secretStatus:{},secrets:{},busy:false,page:'overview',runtime:{},runtimeLoaded:false,runtimeSequence:0,accessCheck:null,configPath:'',format:'',restartRequired:false,reloadRequired:false,loadSequence:0,errors:[],pendingFocus:null,verificationStartedAt:0,update:null,updating:false };
   const controls=new Map();
   const safeIssueMessages=new Set(${JSON.stringify(PANEL_SAFE_ISSUE_MESSAGES)});
   const fieldRanges=${JSON.stringify(PANEL_FIELD_RANGES)};
   const titles = { overview:'概览',workspaces:'工作区',features:'功能与权限',connection:'连接设置',advanced:'高级设置' };
-  const knownErrors = { CONFIG_CONFLICT:'配置已被其他程序修改。请撤销当前草稿并重新载入，再重新应用更改。', CONFIG_LOCKED:'另一个配置编辑正在进行，请稍后重试。', CONFIG_ERROR:'配置未通过校验，请检查标出的字段和值。', CONFIG_VALIDATION_ERROR:'配置未通过校验，请检查字段和值。', PANEL_CONFIG_INVALID:'配置未通过校验。', CONFIG_PATH_DENIED:'配置路径或目录不符合本机访问策略。', CONFIG_EDIT_UNSUPPORTED:'当前 TOML 结构无法安全保留注释后编辑；本次未保存。请先在本机简化对应设置结构。', CONFIG_MIGRATION_REQUIRED:'此控制中心需要第 2 版统一配置，请先完成本机配置迁移。', PANEL_EXTERNAL_SERVICE:'当前服务由其他终端启动。请先在原窗口正常停止一次，再由面板启动。', PANEL_RUNTIME_EXTERNAL:'当前服务由其他终端启动。请先在原窗口正常停止一次，再由面板启动。', PANEL_JOBS_ACTIVE:'仍有正在执行或排队的作业。请等作业结束后再停止或重启。', PANEL_JOBS_UNVERIFIED:'无法确认活动作业状态，已保留当前服务。请先检查本机诊断。', PANEL_STOP_TIMEOUT:'服务尚未完成停止，未启动替代进程。请等待后刷新状态。', PANEL_STATE_UNAVAILABLE:'暂时无法验证启动器或作业状态，请检查本机诊断。', PANEL_EXECUTABLE_ARGS_PROTECTED:'旧版程序带有固定参数，页面会保留原配置。请在本机配置中修正该项，再重新载入。', WORKTREE_AUTHORIZATION_REQUIRED:'关联 Git worktree 需要先通过本机 workspace 命令显式登记。', TUNNEL_DISABLED:'官方隧道尚未启用。请在连接设置中启用并保存，或选择本机 HTTP 传输。', TUNNEL_ALREADY_RUNNING:'同一隧道已有启动器运行，请保留现有连接或检查原终端。', PANEL_RUNTIME_BUSY:'服务正在切换状态，请等待完成后重试。', PANEL_BUSY:'本机正在处理另一个请求，请稍后重试。', PANEL_ACTION_DENIED:'当前状态不支持此操作，请刷新运行状态。' };
+  const knownErrors = { CONFIG_CONFLICT:'配置已被外部修改，请撤销草稿并重新载入。', CONFIG_LOCKED:'另一个配置操作正在进行，请稍后重试。', CONFIG_ERROR:'配置未通过校验，请检查标出的字段。', CONFIG_VALIDATION_ERROR:'配置未通过校验，请检查字段值。', PANEL_CONFIG_INVALID:'配置未通过校验。', CONFIG_PATH_DENIED:'路径不符合本机访问策略。', CONFIG_EDIT_UNSUPPORTED:'当前 TOML 结构不支持保留注释编辑，未保存。请简化配置文件结构。', CONFIG_MIGRATION_REQUIRED:'控制中心需要第 2 版统一配置，请先完成迁移。', PANEL_EXTERNAL_SERVICE:'服务由外部终端启动，请先在原窗口停止后再由此管理。', PANEL_RUNTIME_EXTERNAL:'服务由外部终端启动，请先在原窗口停止后再由此管理。', PANEL_JOBS_ACTIVE:'存在活动作业，请等作业结束后再停止或重启。', PANEL_JOBS_UNVERIFIED:'无法确认活动作业状态，已保留当前服务。', PANEL_STOP_TIMEOUT:'服务尚未停止，未启动新进程，请稍后刷新。', PANEL_STATE_UNAVAILABLE:'无法验证启动器或作业状态，请检查诊断。', PANEL_EXECUTABLE_ARGS_PROTECTED:'旧版程序包含固定参数，请在本机配置文件中修改后重载。', WORKTREE_AUTHORIZATION_REQUIRED:'关联 Git worktree 需先通过本机 workspace 命令登记。', TUNNEL_DISABLED:'官方隧道未启用，请在连接设置启用并保存，或改用 HTTP 传输。', TUNNEL_ALREADY_RUNNING:'该隧道已有运行中的启动器，请检查原终端。', PANEL_RUNTIME_BUSY:'服务正在切换状态，请稍后重试。', PANEL_BUSY:'本机正在处理另一个请求，请稍后重试。', PANEL_ACTION_DENIED:'当前状态不支持此操作，请刷新状态。' };
   let toastTimer; let dialogResolve;
-  function toast(message, error=false) { clearTimeout(toastTimer); put('toast-text',message); $('toast').dataset.state=error?'error':'ok'; $('toast').hidden=false; toastTimer=setTimeout(()=>{$('toast').hidden=true;},error?12000:5500); }
+  function toast(message, error=false) { clearTimeout(toastTimer); put('toast-text',message); $('toast').dataset.state=error?'error':'ok'; $('toast').hidden=false; toastTimer=setTimeout(()=>{$('toast').hidden=true;},error?10000:5000); }
   function notice(message, kind='ok') { put('notice-text',message); $('global-notice').dataset.state=kind; $('global-notice').hidden=!message; }
   function dirtyDiff(before,after) { if (JSON.stringify(before)===JSON.stringify(after)) return undefined; if (Array.isArray(after)||after===null||typeof after!=='object') return after; const out={}; for(const key of Object.keys(after)) { const next=dirtyDiff(object(before)[key],after[key]); if(next!==undefined) out[key]=next; } return Object.keys(out).length?out:undefined; }
   function patch() { return state.baseline&&state.draft ? dirtyDiff(state.baseline,state.draft)||{} : {}; }
   function isDirty() { return Object.keys(patch()).length>0 || Object.keys(state.secrets).length>0; }
-  function dirtyChanged() { const count=Object.keys(patch()).length+Object.keys(state.secrets).length; const dirty=count>0; put('save-summary',dirty?'有 '+count+' 组未保存更改':state.restartRequired?'配置已保存，等待重启':'所有更改已保存'); put('save-note',dirty?'仅为本页草稿，尚未更改服务权限':state.restartRequired?'重启后加载新配置':'当前配置与磁盘已同步'); put('overview-draft',dirty?'有未保存更改':state.restartRequired?'重启后生效':'配置已同步'); $('overview-draft').dataset.state=dirty||state.restartRequired?'warning':'ok'; $('discard').disabled=state.busy||!dirty; $('validate').disabled=state.busy||!state.draft; $('save').disabled=state.busy||!dirty; refreshRuntimeButtons(); }
+  function dirtyChanged() { const count=Object.keys(patch()).length+Object.keys(state.secrets).length; const dirty=count>0; put('save-summary',dirty?'有 '+count+' 组未保存更改':state.restartRequired?'配置已保存，等待重启':'所有更改已保存'); put('save-note',dirty?'草稿未保存，服务权限未变更':state.restartRequired?'重启后生效':'与磁盘配置同步'); put('overview-draft',dirty?'有未保存更改':state.restartRequired?'重启后生效':'配置已同步'); $('overview-draft').dataset.state=dirty||state.restartRequired?'warning':'ok'; $('discard').disabled=state.busy||!dirty; $('validate').disabled=state.busy||!state.draft; $('save').disabled=state.busy||!dirty; refreshRuntimeButtons(); }
   function edit(path,value) { if(!state.draft) return; set(state.draft,path,value); clearErrors(path); dirtyChanged(); }
-  function busy(value) { state.busy=value; $('refresh').disabled=value; $('connection-refresh').disabled=value; $('access-check').disabled=value||!state.draft; $('add-workspace').disabled=value||!state.draft; document.querySelectorAll('[data-editor]').forEach(node=>{node.disabled=value;}); dirtyChanged(); if(!value&&state.pendingFocus){const issue=state.pendingFocus;state.pendingFocus=null;focusIssue(issue);} }
-  function fail(error) { let message=error&&error.safe?error.message:'无法完成本机请求，请确认服务仍在运行后重试。';if(error&&error.validation){showErrors(array(error.issues));message=state.errors.length?'发现 '+state.errors.length+' 项配置问题，请查看下方列表及字段旁的说明。配置未保存，服务未重启。':'配置未通过校验，但服务未提供可定位的字段。请检查本机诊断。配置未保存，服务未重启。';if(error.code&&Object.hasOwn(knownErrors,error.code))message+=' ['+error.code+']';} toast(message,true); notice(message,'error'); }
+  function busy(value) { state.busy=value; $('refresh').disabled=value; $('update-check').disabled=value; $('connection-refresh').disabled=value; $('access-check').disabled=value||!state.draft; $('add-workspace').disabled=value||!state.draft; document.querySelectorAll('[data-editor]').forEach(node=>{node.disabled=value;}); dirtyChanged(); if(!value&&state.pendingFocus){const issue=state.pendingFocus;state.pendingFocus=null;focusIssue(issue);} }
+  function fail(error) { let message=error&&error.safe?error.message:'无法完成本机请求，请确认服务运行后重试。';if(error&&error.validation){showErrors(array(error.issues));message=state.errors.length?'发现 '+state.errors.length+' 项配置问题，未保存、未重启。':'配置未通过校验，服务未提供可定位的字段，未保存、未重启。';if(error.code&&Object.hasOwn(knownErrors,error.code))message+=' ['+error.code+']';} toast(message,true); notice(message,'error'); }
   async function api(route,body,isCurrent=()=>true) {
-    if(!state.token) throw Object.assign(new Error('面板凭据已失效。请在本机运行 panel 命令重新打开安全链接。'),{safe:true});
+    if(!state.token) throw Object.assign(new Error('面板凭据已失效，请运行 panel 命令重新打开链接。'),{safe:true});
     const url=new URL(route,location.origin); if(url.origin!==location.origin||!url.pathname.startsWith('/api/')||url.hash||url.username||url.password) throw new Error('Invalid local route');
     const controller=new AbortController(); const timeout=setTimeout(()=>controller.abort(),35000);
     try { const response=await fetch(url.href,{method:body===undefined?'GET':'POST',mode:'same-origin',credentials:'omit',cache:'no-store',redirect:'error',signal:controller.signal,headers:{Authorization:'Bearer '+state.token,Accept:'application/json',...(body===undefined?{}:{'Content-Type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)})});
       let result={}; try{result=object(await response.json());}catch{}
       if(!isCurrent())throw new Error('Superseded local response');
       if(response.status===401){state.token='';try{sessionStorage.removeItem(storageKey);}catch{}$('local-dot').dataset.state='error';put('local-status','需要重新连接');throw Object.assign(new Error('面板凭据已失效，请从本机重新打开面板。'),{safe:true});}
-      if(!response.ok||result.ok===false){const err=object(result.error);const code=typeof err.code==='string'?err.code:'';const issues=normalizeIssues(err,result);const validation=issues.length>0||['PANEL_CONFIG_INVALID','CONFIG_ERROR','CONFIG_VALIDATION_ERROR','CONFIG_PATH_DENIED'].includes(code);const suffix=code?' ['+code+']':'';const serverMessage=typeof err.message==='string'&&err.message.length>0&&err.message.length<=240?err.message:'';const message=knownErrors[code]||serverMessage||'本机服务拒绝了此操作，请检查配置或刷新后重试。';throw Object.assign(new Error(message+suffix),{safe:true,code,issues,validation});}
+      if(!response.ok||result.ok===false){const err=object(result.error);const code=typeof err.code==='string'?err.code:'';const issues=normalizeIssues(err,result);const validation=issues.length>0||['PANEL_CONFIG_INVALID','CONFIG_ERROR','CONFIG_VALIDATION_ERROR','CONFIG_PATH_DENIED'].includes(code);const suffix=code?' ['+code+']':'';const serverMessage=typeof err.message==='string'&&err.message.length>0&&err.message.length<=240?err.message:'';const message=knownErrors[code]||serverMessage||'本机服务拒绝了此操作，请检查配置后重试。';throw Object.assign(new Error(message+suffix),{safe:true,code,issues,validation});}
       return result;
     }finally{clearTimeout(timeout);}
   }
@@ -109,45 +598,93 @@ export function renderLocalAdmin(): string {
   function focusIssue(issue){const control=controls.get(issue.target);if(!control)return;navigate(control.page);control.input.focus({preventScroll:true});control.input.scrollIntoView({block:'center',behavior:'smooth'});}
   function showErrors(issues){state.errors=issues;renderErrors();if(issues.length){if(state.busy)state.pendingFocus=issues[0];else focusIssue(issues[0]);}}
   function clearErrors(path){state.errors=path?state.errors.filter(issue=>issue.field!==path&&issue.target!==path&&!issue.field.startsWith(path+'.')&&!path.startsWith(issue.field+'.')):[];if(!path)state.pendingFocus=null;renderErrors();if(!state.errors.length&&$('global-notice').dataset.state==='error')$('global-notice').hidden=true;}
-  function renderExecution(){const input=feature('feature-execution','execution.mode','本机命令执行','一个开关控制命令执行，无需逐个添加或放行程序。','terminal',{map:['trusted-host','disabled'],default:'disabled'});input.addEventListener('change',()=>{if(input.checked){set(state.draft,'execution.commandPolicy','all');clearErrors('execution.commandPolicy');dirtyChanged();}renderExecution();});if(get(state.draft,'execution.mode','disabled')==='trusted-host'&&get(state.draft,'execution.commandPolicy','allowlist')!=='all'){const note=make('div',undefined,'legacy-execution');note.append(make('p','当前保留旧版受限执行设置。可直接关闭，或改为统一开启，无需选择程序。'));const adopt=make('button','改为统一开启','btn small');adopt.type='button';adopt.dataset.editor='true';adopt.disabled=state.busy;adopt.addEventListener('click',()=>{edit('execution.mode','trusted-host');edit('execution.commandPolicy','all');renderExecution();});note.append(adopt);$('feature-execution').append(note);}renderErrors();}
+  function renderExecution(){const input=feature('feature-execution','execution.mode','本机命令执行','允许运行当前账户有权执行的本机命令','terminal',{map:['trusted-host','disabled'],default:'disabled',tone:'green'});input.addEventListener('change',()=>{if(input.checked){set(state.draft,'execution.commandPolicy','all');clearErrors('execution.commandPolicy');dirtyChanged();}renderExecution();});if(get(state.draft,'execution.mode','disabled')==='trusted-host'&&get(state.draft,'execution.commandPolicy','allowlist')!=='all'){const note=make('div',undefined,'legacy-execution');note.append(make('p','当前为旧版受限执行设置，可关闭或改为统一开启。'));const adopt=make('button','改为统一开启','btn small');adopt.type='button';adopt.dataset.editor='true';adopt.disabled=state.busy;adopt.addEventListener('click',()=>{edit('execution.mode','trusted-host');edit('execution.commandPolicy','all');renderExecution();});note.append(adopt);$('feature-execution').append(note);}renderErrors();}
   function fullAccessConfigured(value=state.draft){const workspaces=array(object(value).workspaces).filter(w=>w.enabled!==false);return workspaces.length>0&&workspaces.every(w=>w.readOnly!==true)&&get(value,'execution.mode','disabled')==='trusted-host'&&get(value,'execution.commandPolicy','allowlist')==='all';}
-  function renderAccessSummary(){const configured=fullAccessConfigured();put('full-access-status',configured?'已配置':'未完全开放');$('full-access-status').dataset.state=configured?'ok':'warning';const host=$('access-results');if(!state.accessCheck){host.replaceChildren(make('div','尚未运行实际权限检测','empty'));return;}host.replaceChildren();const result=object(state.accessCheck),execution=object(result.execution);const command=make('div',undefined,'access-row');const commandLabel=execution.status==='ready'?'全部程序策略已开启，子进程启动通过':execution.status==='process-failed'?'子进程启动失败':'未完全开放 · '+(execution.command_policy||execution.status||'未知');command.append(make('strong','本机命令'),make('span',commandLabel+(execution.error_code?' ['+execution.error_code+']':'')));host.append(command);for(const item of array(result.workspaces)){const row=make('div',undefined,'access-row');const labels={passed:'写入、读回、删除均通过',disabled:'工作区已停用','read-only':'配置为只读',unavailable:'目录不可用','os-write-denied':'操作系统账户拒绝写入','write-failed':'写入检测失败','cleanup-failed':'测试文件删除失败'};row.append(make('strong',item.name||item.workspace_id||'工作区'),make('span',(labels[item.status]||'状态未知')+(item.error_code?' ['+item.error_code+']':'')));host.append(row);}}
-  function enableFullAccess(){if(state.busy||!state.draft)return;set(state.draft,'execution.mode','trusted-host');set(state.draft,'execution.commandPolicy','all');array(state.draft.workspaces).forEach(w=>{if(w.enabled!==false)w.readOnly=false;});state.accessCheck=null;renderExecution();renderWorkspaces();renderAccessSummary();dirtyChanged();toast('已加入草稿：全部已启用工作区可写，所有本机程序可运行。请保存并重启。');}
-  async function checkAccess(){if(state.busy||!state.draft)return;busy(true);try{const result=await api('/api/access-check',{});state.accessCheck=result;renderAccessSummary();const passed=result.full_access_ready===true;notice(passed?'实际权限检测通过：当前已保存配置可运行全部本机程序，所有可写工作区均完成落盘校验。':'实际权限检测发现阻塞项，请查看“完全本机访问”卡片中的错误码。',passed?'ok':'warning');toast(passed?'实际权限检测通过':'检测完成，发现未开放或无法写入的项目',!passed);}catch(error){fail(error);}finally{busy(false);}}
-  function field(parent,path,label,options={}) {if(options.number&&Object.hasOwn(fieldRanges,path)){const bounds=fieldRanges[path];options={...options,min:bounds[0],max:bounds[1],help:(options.help?options.help+' ':'')+'允许范围：'+bounds[0]+'–'+bounds[1]+'（整数）。'};} const box=make('div',undefined,'field'+(options.full?' full':'')); const id='field-'+path.replace(/[^a-zA-Z0-9_-]/g,'-'); const title=make('label',label);title.htmlFor=id;box.append(title);let input;
-    if(options.options){input=make('select');for(const item of options.options){const opt=make('option',item[1]);opt.value=item[0];input.append(opt);}}else{input=make('input');input.type=options.number?'number':'text';input.autocomplete='off';input.spellcheck=false;if(options.number){input.step='1';if(options.min!==undefined)input.min=String(options.min);if(options.max!==undefined)input.max=String(options.max);}if(options.placeholder)input.placeholder=options.placeholder;}
-    input.id=id; input.dataset.editor='true'; input.disabled=state.busy; const value=get(state.draft,path,options.default===undefined?'':options.default);input.value=value===null?'':String(value);if(options.mono)input.classList.add('mono');
-    input.addEventListener('input',()=>{let value=input.value;if(options.number)value=value===''?null:Number(value);else if(options.nullable&&value==='')value=null;edit(path,value);});box.append(input);if(options.help){const help=make('small',options.help);help.id=id+'-help';input.setAttribute('aria-describedby',help.id);box.append(help);}parent.append(box);registerControl(path,label,input,box);return input;
+  function renderAccessSummary(){const configured=fullAccessConfigured();put('full-access-status',configured?'已配置':'未完全开放');$('full-access-status').dataset.state=configured?'ok':'warning';const host=$('access-results');if(!state.accessCheck){host.replaceChildren(make('div','尚未运行权限检测','empty'));return;}host.replaceChildren();const result=object(state.accessCheck),execution=object(result.execution);const command=make('div',undefined,'access-row');const commandLabel=execution.status==='ready'?'已开放，子进程启动通过':execution.status==='process-failed'?'子进程启动失败':'未完全开放 · '+(execution.command_policy||execution.status||'未知');const commandPill=make('span',commandLabel+(execution.error_code?' ['+execution.error_code+']':''),'pill');commandPill.dataset.state=execution.status==='ready'?'ok':execution.status==='process-failed'?'error':'warning';command.append(make('strong','本机命令'),commandPill);host.append(command);for(const item of array(result.workspaces)){const row=make('div',undefined,'access-row');const labels={passed:'写入、读回、删除通过',disabled:'已停用','read-only':'配置为只读',unavailable:'目录不可用','os-write-denied':'系统账户拒绝写入','write-failed':'写入失败','cleanup-failed':'临时文件删除失败'};const pill=make('span',(labels[item.status]||'状态未知')+(item.error_code?' ['+item.error_code+']':''),'pill');pill.dataset.state=item.status==='passed'?'ok':['read-only','disabled'].includes(item.status)?'warning':'error';row.append(make('strong',item.name||item.workspace_id||'工作区'),pill);host.append(row);}}
+  function enableFullAccess(){if(state.busy||!state.draft)return;set(state.draft,'execution.mode','trusted-host');set(state.draft,'execution.commandPolicy','all');array(state.draft.workspaces).forEach(w=>{if(w.enabled!==false)w.readOnly=false;});state.accessCheck=null;renderExecution();renderWorkspaces();renderAccessSummary();dirtyChanged();toast('已写入草稿，请保存并重启生效');}
+  async function checkAccess(){if(state.busy||!state.draft)return;busy(true);$('access-results').replaceChildren(make('div','正在检测权限…','empty'));try{const result=await api('/api/access-check',{});state.accessCheck=result;renderAccessSummary();const passed=result.full_access_ready===true;notice(passed?'权限检测通过。':'权限检测发现受限或不可写项，请查看下方结果。',passed?'ok':'warning');toast(passed?'权限检测通过':'检测发现阻塞项',!passed);}catch(error){renderAccessSummary();fail(error);}finally{busy(false);}}
+  function formatScaled(raw,scale){if(raw===null||raw===undefined||raw==='')return '';const n=Number(raw)/scale;if(!Number.isFinite(n))return '';if(Number.isInteger(n))return String(n);return String(Number(n.toFixed(scale>=60000?2:3)));}
+  function formatBound(raw,scale,unit){const v=formatScaled(raw,scale);return v+' '+unit;}
+  function field(parent,path,label,options={}) {
+    const scale=options.scale||1;const unit=options.unit||'';
+    if(options.number&&Object.hasOwn(fieldRanges,path)){
+      const bounds=fieldRanges[path];
+      const rangeText=unit?(bounds[0]/scale<0.01?'上限 '+formatBound(bounds[1],scale,unit):'范围 '+formatScaled(bounds[0],scale)+'–'+formatBound(bounds[1],scale,unit)):'范围 '+bounds[0]+'–'+bounds[1];
+      options={...options,min:bounds[0]/scale,max:bounds[1]/scale,help:(options.help?options.help+' · ':'')+rangeText};
+    }
+    const box=make('div',undefined,'field'+(options.full?' full':'')); const id='field-'+path.replace(/[^a-zA-Z0-9_-]/g,'-'); const title=make('label',label);title.htmlFor=id;box.append(title);let input;
+    if(options.options){input=make('select');for(const item of options.options){const opt=make('option',item[1]);opt.value=item[0];input.append(opt);}}else{input=make('input');input.type=options.number?'number':'text';input.autocomplete='off';input.spellcheck=false;if(options.number){input.step=scale>1?'any':'1';if(options.min!==undefined)input.min=String(scale>1?Number(options.min.toFixed(4)):options.min);if(options.max!==undefined)input.max=String(scale>1?Number(options.max.toFixed(4)):options.max);}if(options.placeholder)input.placeholder=options.placeholder;}
+    input.id=id; input.dataset.editor='true'; input.disabled=state.busy; const rawValue=get(state.draft,path,options.default===undefined?'':options.default);input.value=rawValue===null?'':(options.number&&scale>1?formatScaled(rawValue,scale):String(rawValue));if(options.mono)input.classList.add('mono');
+    input.addEventListener('input',()=>{let value=input.value;if(options.number){if(value==='')value=null;else{const parsed=Number(value);value=scale>1&&Number.isFinite(parsed)?Math.round(parsed*scale):parsed;}}else if(options.nullable&&value==='')value=null;edit(path,value);});
+    if(unit){const wrap=make('div',undefined,'input-unit');wrap.append(input,make('span',unit,'unit-tag'));box.append(wrap);}else{box.append(input);}
+    if(options.help){const help=make('small',options.help);help.id=id+'-help';input.setAttribute('aria-describedby',help.id);box.append(help);}parent.append(box);registerControl(path,label,input,box);return input;
   }
   function toggle(parent,path,label,options={}) {const wrapper=make('label',undefined,'switch');const input=make('input');input.type='checkbox';input.dataset.editor='true';input.disabled=state.busy;input.setAttribute('aria-label',label);input.checked=options.map?get(state.draft,path,options.default)===options.map[0]:Boolean(get(state.draft,path,options.default));const track=make('span',undefined,'switch-track');track.setAttribute('aria-hidden','true');wrapper.append(input,track);if(options.text){const txt=make('span',input.checked?'已开启':'已关闭','switch-text');wrapper.append(txt);input.addEventListener('change',()=>{txt.textContent=input.checked?'已开启':'已关闭';});}input.addEventListener('change',()=>{edit(path,options.map?(input.checked?options.map[0]:options.map[1]):input.checked);});parent.append(wrapper);input.id='field-'+path.replace(/[^a-zA-Z0-9_-]/g,'-');registerControl(path,label,input,wrapper);return input;}
-  function feature(parentId,path,title,description,icon,options={}){const host=$(parentId);host.replaceChildren();const row=make('div',undefined,'feature');const symbol=make('div',undefined,'feature-symbol');symbol.append(svg(icon));const words=make('div',undefined,'grow');words.append(make('h3',title),make('p',description));row.append(symbol,words);const input=toggle(row,path,title,options);host.append(row);return input;}
-  function secret(parentId,key,title){const host=$(parentId);host.replaceChildren();const box=make('div',undefined,'field');const label=make('label',title);label.htmlFor='secret-'+key;const status=make('span',state.secretStatus[key]?'已配置 · 不回显':'尚未配置','secret-state');label.append(status);const row=make('div',undefined,'secret-row');const input=make('input');input.id='secret-'+key;input.type='password';input.autocomplete='new-password';input.spellcheck=false;input.dataset.editor='true';input.disabled=state.busy;input.placeholder=state.secretStatus[key]?'留空保留现有密钥':'输入密钥，保存后生效';input.value=typeof state.secrets[key]==='string'?state.secrets[key]:'';const clear=make('button','清除','btn small');clear.type='button';clear.dataset.editor='true';const help=make('small','留空表示不更改。密钥不会回传到页面，也不会存入浏览器本地存储。');
-    input.addEventListener('input',()=>{clearErrors('secrets.'+key);if(input.value)state.secrets[key]=input.value;else delete state.secrets[key];status.textContent=input.value?'将更新密钥':state.secretStatus[key]?'已配置 · 不回显':'尚未配置';clear.textContent='清除';dirtyChanged();});
-    clear.addEventListener('click',()=>{clearErrors('secrets.'+key);if(state.secrets[key]===null){delete state.secrets[key];status.textContent=state.secretStatus[key]?'已配置 · 不回显':'尚未配置';clear.textContent='清除';}else{state.secrets[key]=null;input.value='';status.textContent='保存时将清除密钥';clear.textContent='撤销清除';}dirtyChanged();});row.append(input,clear);box.append(label,row,help);host.append(box);registerControl('secrets.'+key,title,input,box);
+  function feature(parentId,path,title,description,icon,options={}){const host=$(parentId);host.replaceChildren();const row=make('div',undefined,'feature');const symbol=make('div',undefined,'feature-symbol'+(options.tone?' '+options.tone:''));symbol.append(svg(icon));const words=make('div',undefined,'grow');words.append(make('h3',title));if(description)words.append(make('p',description));row.append(symbol,words);const input=toggle(row,path,title,options);host.append(row);return input;}
+  function secret(parentId,key,title){const host=$(parentId);host.replaceChildren();const box=make('div',undefined,'field');const label=make('label',title);label.htmlFor='secret-'+key;const status=make('span',state.secretStatus[key]?'已配置':'未配置','secret-state');label.append(status);const row=make('div',undefined,'secret-row');const input=make('input');input.id='secret-'+key;input.type='password';input.autocomplete='new-password';input.spellcheck=false;input.dataset.editor='true';input.disabled=state.busy;input.placeholder=state.secretStatus[key]?'留空保留现有密钥':'输入密钥';input.value=typeof state.secrets[key]==='string'?state.secrets[key]:'';const clear=make('button','清除','btn small');clear.type='button';clear.dataset.editor='true';const help=make('small','留空保持不变，保存后不回显。');
+    input.addEventListener('input',()=>{clearErrors('secrets.'+key);if(input.value)state.secrets[key]=input.value;else delete state.secrets[key];status.textContent=input.value?'将更新':state.secretStatus[key]?'已配置':'未配置';clear.textContent='清除';dirtyChanged();});
+    clear.addEventListener('click',()=>{clearErrors('secrets.'+key);if(state.secrets[key]===null){delete state.secrets[key];status.textContent=state.secretStatus[key]?'已配置':'未配置';clear.textContent='清除';}else{state.secrets[key]=null;input.value='';status.textContent='保存时清除';clear.textContent='撤销清除';}dirtyChanged();});row.append(input,clear);box.append(label,row,help);host.append(box);registerControl('secrets.'+key,title,input,box);
   }
-  function renderWorkspaces(){for(const key of controls.keys()){if(key.startsWith('workspaces.'))controls.delete(key);}const host=$('workspace-editors');host.replaceChildren();array(state.draft.workspaces).forEach((workspace,index)=>{const w=object(workspace);const card=make('section',undefined,'card');const head=make('div',undefined,'workspace-edit-head');const icon=make('div',undefined,'folder-icon');icon.append(svg('folder'));const names=make('div',undefined,'grow');const title=make('h2',w.name||'未命名工作区');names.append(title,make('div',w.id||'保存时生成标识','workspace-id'));head.append(icon,names);const badge=make('span',w.readOnly?'只读':'可读写','pill');badge.dataset.state=w.readOnly?'':'ok';head.append(badge);const body=make('div',undefined,'workspace-edit-body');const grid=make('div',undefined,'field-grid');const name=field(grid,'workspaces.'+index+'.name','工作区名称',{placeholder:'例如：代码项目'});name.addEventListener('input',()=>{title.textContent=name.value||'未命名工作区';});field(grid,'workspaces.'+index+'.onUnavailable','目录不可用时',{default:'error',options:[['error','报错并提示'],['skip','跳过此工作区']]});field(grid,'workspaces.'+index+'.root','本机目录',{full:true,mono:true,placeholder:'绝对路径，或使用配置变量',help:'支持 Windows、macOS、Linux 路径及配置变量。修改路径会重新校验目录。'});body.append(grid);const enabled=make('div',undefined,'workspace-options');enabled.append(make('span','启用此工作区'));toggle(enabled,'workspaces.'+index+'.enabled','启用 '+(w.name||'工作区'),{default:true,text:true});body.append(enabled);const readonly=make('div',undefined,'workspace-options');readonly.append(make('span','只读访问 · 禁止写入和修改'));const ro=toggle(readonly,'workspaces.'+index+'.readOnly',(w.name||'工作区')+' 只读访问',{default:false});ro.addEventListener('change',()=>{badge.textContent=ro.checked?'只读':'可读写';badge.dataset.state=ro.checked?'':'ok';});body.append(readonly);const footer=make('div',undefined,'remove-workspace');footer.append(make('span','仅移除配置，不删除文件'));const remove=make('button','移除工作区','btn ghost small');remove.type='button';remove.dataset.editor='true';remove.addEventListener('click',()=>{state.draft.workspaces.splice(index,1);clearErrors('workspaces');renderWorkspaces();dirtyChanged();toast('已从草稿移除工作区。保存前可用“撤销更改”恢复。');});footer.append(remove);card.append(head,body,footer);host.append(card);});const add=make('button',undefined,'add-workspace');add.type='button';add.dataset.editor='true';add.append(svg('plus'),make('strong','添加另一个工作区'),make('span','给不同目录独立的名称与权限'));add.addEventListener('click',addWorkspace);host.append(add);renderErrors();}
+  function renderWorkspaces(){for(const key of controls.keys()){if(key.startsWith('workspaces.'))controls.delete(key);}const host=$('workspace-editors');host.replaceChildren();array(state.draft.workspaces).forEach((workspace,index)=>{const w=object(workspace);const card=make('section',undefined,'card');const head=make('div',undefined,'workspace-edit-head');const icon=make('div',undefined,'folder-icon');icon.append(svg('folder'));const names=make('div',undefined,'grow');const title=make('h2',w.name||'未命名工作区');names.append(title,make('div',w.id||'保存时生成','workspace-id'));head.append(icon,names);const badge=make('span',w.readOnly?'只读':'可读写','pill');badge.dataset.state=w.readOnly?'':'ok';head.append(badge);const body=make('div',undefined,'workspace-edit-body');const grid=make('div',undefined,'field-grid');const name=field(grid,'workspaces.'+index+'.name','工作区名称',{placeholder:'工作区名称'});name.addEventListener('input',()=>{title.textContent=name.value||'未命名工作区';});field(grid,'workspaces.'+index+'.onUnavailable','目录不可用时',{default:'error',options:[['error','报错并提示'],['skip','跳过']]});field(grid,'workspaces.'+index+'.root','本机目录',{full:true,mono:true,placeholder:'绝对路径或配置变量'});body.append(grid);const enabled=make('div',undefined,'workspace-options');enabled.append(make('span','启用'));toggle(enabled,'workspaces.'+index+'.enabled','启用 '+(w.name||'工作区'),{default:true,text:true});body.append(enabled);const readonly=make('div',undefined,'workspace-options');readonly.append(make('span','只读访问（禁止写入）'));const ro=toggle(readonly,'workspaces.'+index+'.readOnly',(w.name||'工作区')+' 只读访问',{default:false});ro.addEventListener('change',()=>{badge.textContent=ro.checked?'只读':'可读写';badge.dataset.state=ro.checked?'':'ok';});body.append(readonly);const footer=make('div',undefined,'remove-workspace');footer.append(make('span','移除配置不删除磁盘文件'));const remove=make('button','移除','btn ghost small');remove.type='button';remove.dataset.editor='true';remove.addEventListener('click',()=>{state.draft.workspaces.splice(index,1);clearErrors('workspaces');renderWorkspaces();dirtyChanged();toast('已从草稿移除工作区');});footer.append(remove);card.append(head,body,footer);host.append(card);});const add=make('button',undefined,'add-workspace');add.type='button';add.dataset.editor='true';add.append(svg('plus'),make('strong','添加工作区'));add.addEventListener('click',addWorkspace);host.append(add);renderErrors();}
   function addWorkspace(){if(!state.draft||state.busy)return;if(!Array.isArray(state.draft.workspaces))state.draft.workspaces=[];state.draft.workspaces.push({id:'ws_'+crypto.randomUUID().replace(/-/g,''),name:'新工作区',root:'',readOnly:false,enabled:true,onUnavailable:'error'});renderWorkspaces();dirtyChanged();const inputs=$('workspace-editors').querySelectorAll('input[id$="-name"]');if(inputs.length)inputs[inputs.length-1].focus();}
+  const KB=1024, MB=1048576, SEC=1000, MIN=60000;
   const numericSections=[
-    ['读取与文件写入','在服务校验范围内调整，每个字段均使用明确单位。',[
-      ['limits.readMaxBytes','单次文本读取 · bytes',65536],['limits.fileReadMaxBytes','完整文件读取上限 · bytes',16777216],['limits.writeMaxBytes','单次文本写入 · bytes',1048576],['limits.binaryWriteMaxBytes','二进制文件写入上限 · bytes',33554432],['limits.inlineBinaryWriteMaxBytes','单次内联写回 · bytes',262144],['limits.searchMaxResults','搜索结果数量',100],['limits.listMaxEntries','目录条目数量',200],['limits.fileTransferMaxBytes','原文件传输上限 · bytes',4194304]]],
-    ['分块写回','原字节传输，不缩图。整文件受二进制写入上限和缓存总量限制，默认 32 MiB；单次内联上限不影响分块。ChatGPT 仍可能限制工具消息大小。',[
-      ['binaryInputs.chunkMaxBytes','每个回写块 · bytes（默认 64 KiB，最大 256 KiB）',65536],['binaryInputs.maxSessions','同时接收的文件数量',4],['binaryInputs.maxCacheBytes','接收缓存总量 · bytes（默认 64 MiB）',67108864],['binaryInputs.ttlMs','分块空闲有效期 · ms',900000]]],
-    ['执行预算','限制本机进程并发数、等待时间与输出容量。',[
-      ['execution.maxConcurrent','最大并发作业数',2],['execution.defaultTimeoutMs','默认超时 · ms',60000],['execution.maxTimeoutMs','最长超时 · ms',600000],['execution.maxOutputBytes','输出上限 · bytes',5242880],['execution.defaultWaitMs','默认等待时间 · ms',1000],['execution.maxWaitMs','最大等待时间 · ms',20000],['execution.stdinMaxBytes','单次标准输入 · bytes',65536],['execution.stdinMaxTotalBytes','标准输入总量 · bytes',1048576],['execution.stdinWriteTimeoutMs','标准输入写入超时 · ms',5000]]],
-    ['文件组件与快照','原文件缓存和组件传输的本机资源预算。',[
-      ['limits.fileWidgetUploadMaxBytes','组件原文件上限 · bytes',104857600],['limits.fileWidgetChunkMaxBytes','组件分块大小 · bytes',65536],['limits.fileWidgetCacheMaxBytes','组件缓存上限 · bytes',33554432],['limits.fileWidgetTicketTtlMs','文件票据有效期 · ms',300000],['fileBatches.maxFiles','每批文件数量',20],['fileBatches.maxTotalBytes','每批文本总量 · bytes',4194304],['fileBatches.binaryMaxTotalBytes','每批二进制总量 · bytes',134217728],['tasks.maxSnapshotBytes','任务快照上限 · bytes',16777216]]],
-    ['会话与项目上下文','约束历史读取、目录扫描和任务记录。',[
-      ['codexSessions.maxWindowsPerRequest','单次历史读取窗口数',4],['codexSessions.maxRecordBytes','历史记录上限 · bytes',1048576],['projectContext.maxDepth','目录扫描深度',32],['projectContext.maxFileBytes','单文件上下文 · bytes',65536],['projectContext.maxTotalBytes','上下文总量 · bytes',262144],['tasks.maxTasksPerWorkspace','每工作区任务数',100],['tasks.maxRevisionsPerTask','每任务版本数',100],['tasks.maxTrackedFiles','跟踪文件数量',20],['fileImports.maxAttempts','兼容 URL 导入重试次数',3],['fileImports.downloadTimeoutMs','兼容 URL 导入超时 · ms',60000]]]
+    ['文件读写限制','green','folder',[
+      ['limits.readMaxBytes','单次文本读取上限',65536,KB,'KB','单次读取文本文件的最大体积'],
+      ['limits.fileReadMaxBytes','完整文件读取上限',16777216,MB,'MB','整文件读取或计算哈希的体积上限'],
+      ['limits.writeMaxBytes','单次文本写入上限',1048576,MB,'MB','单次写入文本文件的最大体积'],
+      ['limits.binaryWriteMaxBytes','二进制文件写入上限',33554432,MB,'MB','保存图片、PDF 等二进制文件的上限'],
+      ['limits.inlineBinaryWriteMaxBytes','单次直接写回上限',262144,KB,'KB','不分块直接写回二进制文件的体积上限'],
+      ['limits.fileTransferMaxBytes','原文件直传上限',4194304,MB,'MB','直接传给对话的原文件体积上限'],
+      ['limits.searchMaxResults','搜索结果条数',100,1,'条','单次全文搜索最多返回的匹配结果'],
+      ['limits.listMaxEntries','目录列表条数',200,1,'项','单次列出目录最多显示的文件与文件夹']]],
+    ['大文件分块回写','','activity',[
+      ['binaryInputs.chunkMaxBytes','单个分块大小',65536,KB,'KB','大文件分块写入时每次传输的块大小'],
+      ['binaryInputs.maxSessions','并发接收文件数',4,1,'个','同时进行分块写入的文件数量上限'],
+      ['binaryInputs.maxCacheBytes','分块缓存总量',67108864,MB,'MB','暂存未完成分块文件的总缓存上限'],
+      ['binaryInputs.ttlMs','空闲过期时间',900000,MIN,'分钟','分块写入无操作后自动清理的时长']]],
+    ['命令执行限制','amber','terminal',[
+      ['execution.maxConcurrent','最大并发命令数',2,1,'个','同一时间最多运行的本机命令数'],
+      ['execution.defaultTimeoutMs','默认命令超时',60000,SEC,'秒','未指定超时时单条命令的默认限时'],
+      ['execution.maxTimeoutMs','最长命令超时',600000,SEC,'秒','单条命令允许设置的最长运行时限'],
+      ['execution.maxOutputBytes','命令输出上限',5242880,MB,'MB','单条命令最多保留的日志输出体积'],
+      ['execution.defaultWaitMs','默认等待时间',1000,SEC,'秒','启动命令后默认同步等待结果的时长'],
+      ['execution.maxWaitMs','最大等待时间',20000,SEC,'秒','单次查询命令状态最多等待的时长'],
+      ['execution.stdinMaxBytes','单次输入上限',65536,KB,'KB','单次向运行中命令写入内容的大小'],
+      ['execution.stdinMaxTotalBytes','累计输入上限',1048576,MB,'MB','单条命令累计可接收的输入总量'],
+      ['execution.stdinWriteTimeoutMs','输入写入超时',5000,SEC,'秒','向命令写入标准输入的超时时间']]],
+    ['文件组件与任务快照','violet','folder',[
+      ['limits.fileWidgetUploadMaxBytes','组件原文件上限',104857600,MB,'MB','文件组件允许上传的最大原文件体积'],
+      ['limits.fileWidgetChunkMaxBytes','组件读取分块',65536,KB,'KB','组件从本机读取原文件的分块大小'],
+      ['limits.fileWidgetCacheMaxBytes','组件缓存上限',33554432,MB,'MB','组件待传文件快照占用的缓存上限'],
+      ['limits.fileWidgetTicketTtlMs','读取凭据有效期',300000,MIN,'分钟','组件临时读取凭据的有效时长'],
+      ['fileBatches.maxFiles','单批文件数量',20,1,'个','单次批量读取最多包含的文件数'],
+      ['fileBatches.maxTotalBytes','单批文本总量',4194304,MB,'MB','单次批量读取文本文件的总体积上限'],
+      ['fileBatches.binaryMaxTotalBytes','单批二进制总量',134217728,MB,'MB','单次批量读取二进制文件的总体积上限'],
+      ['tasks.maxSnapshotBytes','任务快照上限',16777216,MB,'MB','任务回滚快照允许占用的总大小']]],
+    ['会话与项目上下文','violet','history',[
+      ['codexSessions.maxWindowsPerRequest','单次历史扫描批次',4,1,'批','单次查询 Codex 历史最多扫描的窗口数'],
+      ['codexSessions.maxRecordBytes','单条历史记录上限',1048576,KB,'KB','单条 Codex 会话记录的最大读取体积'],
+      ['projectContext.maxDepth','目录扫描深度',32,1,'层','生成项目概览时的最大目录递归层数'],
+      ['projectContext.maxFileBytes','单文件上下文上限',65536,KB,'KB','项目概览读取单个文件的最大体积'],
+      ['projectContext.maxTotalBytes','上下文总量上限',262144,KB,'KB','项目概览汇总输出的总大小上限'],
+      ['tasks.maxTasksPerWorkspace','每工作区任务数',100,1,'个','单个工作区最多保留的历史任务数'],
+      ['tasks.maxRevisionsPerTask','每任务版本数',100,1,'个','单个任务最多保留的修改版本数'],
+      ['tasks.maxTrackedFiles','单任务跟踪文件数',20,1,'个','单个任务最多关联跟踪的文件数'],
+      ['fileImports.maxAttempts','链接导入重试次数',3,1,'次','下载导入远程文件失败时的重试次数'],
+      ['fileImports.downloadTimeoutMs','链接导入超时',60000,SEC,'秒','下载导入远程文件的超时时长']]]
   ];
-  function renderFields(){controls.clear();for(const id of ['device-field','codex-fields','diagnostic-fields','widget-fields','tunnel-fields','transport-fields','tunnel-toggle','advanced-sections'])$(id).replaceChildren();field($('device-field'),'device.name','设备名称',{placeholder:'例如：工作电脑'});renderExecution();feature('feature-codex','codexSessions.enabled','Codex 历史会话','读取本机会话，方便额度用完后接续工作。','history',{default:false});field($('codex-fields'),'codexSessions.home','Codex 数据目录',{nullable:true,mono:true,placeholder:'例如：D:/CodexData',help:'开启历史读取前，请填写已存在的 Codex 数据目录。支持其他磁盘。'});feature('feature-diagnostics','diagnostics.enabled','诊断记录','保存有限的协议事件与错误码，便于排查问题。','activity',{default:true});field($('diagnostic-fields'),'diagnostics.maxEvents','最多保留事件数',{number:true,min:1,default:1000});field($('widget-fields'),'fileWidget.mode','组件交互模式',{full:true,default:'automatic',options:[['automatic','自动'],['manual','手动']]});const compact=make('div',undefined,'workspace-options');compact.append(make('span','使用紧凑组件'));toggle(compact,'fileWidget.compact','使用紧凑组件',{default:true});$('widget-fields').append(compact);const close=make('div',undefined,'workspace-options');close.append(make('span','发送后自动收起'));toggle(close,'fileWidget.closeAfterSend','发送后自动收起',{default:true});$('widget-fields').append(close);
-    toggle($('tunnel-toggle'),'tunnel.enabled','启用官方 MCP 隧道',{default:false});field($('tunnel-fields'),'tunnel.id','Tunnel ID',{full:true,mono:true,placeholder:'tunnel_…'});field($('tunnel-fields'),'tunnel.clientPath','客户端路径',{full:true,mono:true,default:'auto',help:'auto 使用本机已验证的隧道客户端。'});field($('tunnel-fields'),'tunnel.clientVersion','客户端版本',{default:'auto',placeholder:'auto'});field($('tunnel-fields'),'tunnel.clientSha256','客户端 SHA-256',{mono:true,nullable:true,placeholder:'可选校验值'});field($('tunnel-fields'),'tunnel.proxyUrl','代理地址',{full:true,mono:true,placeholder:'例如：http://127.0.0.1:7890',help:'可留空。此字段用于不含用户名、密码的本机代理地址。'});secret('tunnel-secret','tunnelApiKey','OpenAI API key');field($('transport-fields'),'server.transport','默认 MCP 传输',{default:'stdio',options:[['stdio','stdio · 标准输入输出'],['http','HTTP · 本机接口']]});field($('transport-fields'),'http.port','HTTP 端口',{number:true,min:1,max:65535,default:8765});secret('http-secret','httpBearerToken','HTTP 访问令牌');
-    const local=make('section',undefined,'card');const localHead=make('div',undefined,'card-head');localHead.append(make('h2','本地控制中心'));const localBody=make('div',undefined,'card-body');const localGrid=make('div',undefined,'field-grid');field(localGrid,'localPanel.port','面板监听端口',{number:true,min:1,max:65535,default:8767,help:'修改端口后，需要重新打开本机面板；MCP 服务重启不会迁移当前页面。'});field(localGrid,'nodePath','Node.js 路径',{mono:true,default:'auto',help:'auto 使用服务发现的 Node.js。'});field(localGrid,'gitPath','Git 路径',{mono:true,default:'auto'});field(localGrid,'rgPath','ripgrep 路径',{mono:true,default:'auto'});field(localGrid,'toolsDir','工具存放目录',{mono:true,full:true,help:'支持配置变量。现有工具文件不会随路径变更自动移动。'});localBody.append(localGrid);local.append(localHead,localBody);$('advanced-sections').append(local);
-    numericSections.forEach(section=>{const card=make('section',undefined,'card');const head=make('div',undefined,'card-head');const title=make('div');title.append(make('h2',section[0]),make('p',section[1]));head.append(title);const body=make('div',undefined,'card-body');const grid=make('div',undefined,'field-grid');section[2].forEach(item=>field(grid,item[0],item[1],{number:true,min:1,default:item[2]}));body.append(grid);card.append(head,body);$('advanced-sections').append(card);});renderWorkspaces();renderAccessSummary();
+  function renderFields(){controls.clear();for(const id of ['device-field','codex-fields','diagnostic-fields','widget-fields','tunnel-fields','transport-fields','tunnel-toggle','advanced-sections'])$(id).replaceChildren();field($('device-field'),'device.name','设备名称',{placeholder:'设备名称'});renderExecution();feature('feature-codex','codexSessions.enabled','Codex 历史会话','只读读取本机历史会话','history',{default:false,tone:'violet'});field($('codex-fields'),'codexSessions.home','Codex 数据目录',{nullable:true,mono:true,placeholder:'D:/CodexData'});feature('feature-diagnostics','diagnostics.enabled','诊断记录','记录协议事件与错误码','activity',{default:true,tone:'violet'});field($('diagnostic-fields'),'diagnostics.maxEvents','最多保留事件数',{number:true,min:1,default:1000});field($('widget-fields'),'fileWidget.mode','组件交互模式',{full:true,default:'automatic',options:[['automatic','自动'],['manual','手动']]});const compact=make('div',undefined,'workspace-options field full');compact.append(make('span','紧凑布局'));toggle(compact,'fileWidget.compact','使用紧凑组件',{default:true});$('widget-fields').append(compact);const close=make('div',undefined,'workspace-options field full');close.append(make('span','发送后自动收起'));toggle(close,'fileWidget.closeAfterSend','发送后自动收起',{default:true});$('widget-fields').append(close);
+    toggle($('tunnel-toggle'),'tunnel.enabled','启用官方 MCP 隧道',{default:false});field($('tunnel-fields'),'tunnel.id','Tunnel ID',{full:true,mono:true,placeholder:'tunnel_...'});field($('tunnel-fields'),'tunnel.clientPath','客户端路径',{full:true,mono:true,default:'auto',placeholder:'auto'});field($('tunnel-fields'),'tunnel.clientVersion','客户端版本',{default:'auto',placeholder:'auto'});field($('tunnel-fields'),'tunnel.clientSha256','客户端 SHA-256',{mono:true,nullable:true,placeholder:'可选 64 位哈希'});field($('tunnel-fields'),'tunnel.proxyUrl','代理地址',{full:true,mono:true,placeholder:'http://127.0.0.1:7890',help:'可选，不含用户名和密码'});secret('tunnel-secret','tunnelApiKey','OpenAI API key');field($('transport-fields'),'server.transport','默认 MCP 传输',{default:'stdio',options:[['stdio','stdio'],['http','HTTP 本机接口']]});field($('transport-fields'),'http.port','HTTP 端口',{number:true,min:1,max:65535,default:8765,help:'仅 HTTP 模式使用'});secret('http-secret','httpBearerToken','HTTP 访问令牌');
+    const local=make('section',undefined,'card');const localHead=make('div',undefined,'card-head');const localTitle=make('h2');const localChip=make('span',undefined,'icon-chip');localChip.append(svg('terminal'));localTitle.append(localChip,make('span','本地控制中心与路径'));localHead.append(localTitle);const localBody=make('div',undefined,'card-body');const localGrid=make('div',undefined,'field-grid');field(localGrid,'localPanel.port','面板监听端口',{number:true,min:1,max:65535,default:8767,help:'修改后需重启并重新打开面板'});field(localGrid,'nodePath','Node.js 路径',{mono:true,default:'auto',placeholder:'auto',help:'填 auto 自动探测'});field(localGrid,'gitPath','Git 路径',{mono:true,default:'auto',placeholder:'auto',help:'填 auto 自动探测'});field(localGrid,'rgPath','ripgrep 路径',{mono:true,default:'auto',placeholder:'auto',help:'填 auto 自动探测'});field(localGrid,'toolsDir','工具存放目录',{mono:true,full:true,help:'修改后不会自动移动现有工具文件'});localBody.append(localGrid);local.append(localHead,localBody);$('advanced-sections').append(local);
+    numericSections.forEach(section=>{const card=make('section',undefined,'card');const head=make('div',undefined,'card-head');const heading=make('h2');const chip=make('span',undefined,'icon-chip'+(section[1]?' '+section[1]:''));chip.append(svg(section[2]));heading.append(chip,make('span',section[0]));head.append(heading);const body=make('div',undefined,'card-body');const grid=make('div',undefined,'field-grid');section[3].forEach(item=>field(grid,item[0],item[1],{number:true,default:item[2],scale:item[3],unit:item[4],help:item[5]}));body.append(grid);card.append(head,body);$('advanced-sections').append(card);});renderWorkspaces();renderAccessSummary();
   }
   function renderOverview(){
     const c=state.baseline||{};
+    const enabled=array(c.workspaces).filter(w=>w.enabled!==false), readOnly=enabled.length>0&&enabled.every(w=>w.readOnly===true), writable=enabled.every(w=>w.readOnly!==true), execution=get(c,'execution.mode','disabled');
+    $('permission-preset').value=readOnly&&execution==='disabled'?'read':writable&&execution==='disabled'?'edit':writable&&execution==='trusted-host'&&get(c,'execution.commandPolicy','all')==='all'?'commands':'custom';
     $('setup-guide').hidden=get(c,'server.transport','stdio')!=='stdio'||!!(get(c,'tunnel.enabled',false)&&get(c,'tunnel.id','')&&state.secretStatus.tunnelApiKey);
-    put('summary-device',get(c,'device.name','本机'));put('device-id',state.readOnly.device_id||get(c,'device.id','—'));put('config-file',state.configPath);put('config-format',String(state.format||'').toUpperCase());const workspaces=array(c.workspaces);put('stat-workspaces',workspaces.length);put('stat-workspace-sub',workspaces.filter(w=>w.enabled!==false).length+' 个已启用');put('stat-execution',get(c,'execution.mode','disabled')!=='trusted-host'?'已关闭':get(c,'execution.commandPolicy','allowlist')==='all'?'已开启':'旧版受限');put('stat-codex',get(c,'codexSessions.enabled',false)?'已开启':'已关闭');$('overview-workspaces').replaceChildren();if(!workspaces.length){$('overview-workspaces').append(make('div','尚未添加工作区','empty'));return;}workspaces.slice(0,4).forEach(w=>{const row=make('div',undefined,'workspace-row');const icon=make('div',undefined,'folder-icon');icon.append(svg('folder'));const words=make('div',undefined,'grow');words.append(make('strong',w.name||w.id||'工作区'),make('span',w.root||'未设置路径','path mono'));const badge=make('span',w.enabled===false?'已停用':w.readOnly?'只读':'可读写','pill');badge.dataset.state=w.enabled===false?'':w.readOnly?'':'ok';row.append(icon,words,badge);$('overview-workspaces').append(row);});if(workspaces.length>4)$('overview-workspaces').append(make('div','另有 '+(workspaces.length-4)+' 个工作区，可在工作区页面管理','empty'));}
+    put('summary-device',get(c,'device.name','本机'));put('device-id',state.readOnly.device_id||get(c,'device.id','—'));put('config-file',state.configPath);put('config-format',String(state.format||'').toUpperCase());const workspaces=array(c.workspaces);put('stat-workspaces',workspaces.length);put('stat-workspace-sub',workspaces.filter(w=>w.enabled!==false).length+' 个已启用');put('stat-execution',get(c,'execution.mode','disabled')!=='trusted-host'?'已关闭':get(c,'execution.commandPolicy','allowlist')==='all'?'已开启':'旧版受限');put('stat-codex',get(c,'codexSessions.enabled',false)?'已开启':'已关闭');$('overview-workspaces').replaceChildren();if(!workspaces.length){$('overview-workspaces').append(make('div','尚未添加工作区','empty'));return;}workspaces.slice(0,4).forEach(w=>{const row=make('div',undefined,'workspace-row');const icon=make('div',undefined,'folder-icon');icon.append(svg('folder'));const words=make('div',undefined,'grow');words.append(make('strong',w.name||w.id||'工作区'),make('span',w.root||'未设置路径','path mono'));const badge=make('span',w.enabled===false?'已停用':w.readOnly?'只读':'可读写','pill');badge.dataset.state=w.enabled===false?'':w.readOnly?'':'ok';row.append(icon,words,badge);$('overview-workspaces').append(row);});if(workspaces.length>4)$('overview-workspaces').append(make('div','另有 '+(workspaces.length-4)+' 个工作区','empty'));}
   const runtimeLabels={stopped:'服务已停止',not_running:'服务未运行',running:'服务运行中',starting:'服务正在启动',stopping:'服务正在停止',restarting:'服务正在重启',external:'由原终端运行',external_running:'由原终端运行',failed:'服务启动失败',unknown:'运行状态待确认',connected:'隧道已连接',connected_waiting_calls:'隧道已连接',connected_tools_called:'隧道已连接',checking:'正在检查配置',doctor:'正在检查客户端',ready:'本机服务就绪'};
   function runtimeInfo(){const r=state.runtime;const raw=String(r.state||r.status||r.phase||'unknown');const owner=String(r.owner||r.ownership||'');const external=r.external===true||r.managed===false&&owner==='external'||owner==='external'||raw==='external'||raw==='external_running';const alive=r.running===true||['running','connected','connected_waiting_calls','connected_tools_called','ready'].includes(raw);const transition=['starting','stopping','restarting','checking','doctor'].includes(raw);return {raw,external,alive,transition};}
   function runtimeActionAllowed(action){
@@ -163,10 +700,49 @@ export function renderLocalAdmin(): string {
   }
   function checkRuntimeAction(action){
     if(runtimeActionAllowed(action))return true;
-    notice('服务状态已变化，操作已取消。请刷新运行状态后重试。','warning');return false;
+    notice('服务状态已变化，操作已取消，请刷新状态后重试。','warning');return false;
   }
-  function renderRuntime(){const info=runtimeInfo();const r=state.runtime;const httpReady=r.transport==='http'&&r.connected===true;let label=info.external?'发现已有启动器':httpReady?'本机 HTTP 已就绪':r.connected===true?'服务已连接':info.raw==='running'?'本机已启动，等待连接':runtimeLabels[info.raw]||'运行状态待确认';put('runtime-heading',label);put('runtime-state',label);put('connection-runtime',label);put('connection-owner',info.external?'外部终端':r.managed===true||r.owner==='panel'||r.ownership==='panel'?'本地面板':'等待本地启动');$('runtime-dot').dataset.state=info.external?'warning':r.connected===true?'ok':['failed','error'].includes(info.raw)?'error':'warning';put('runtime-subtitle',info.external?'先在原窗口正常停止一次，之后即可在此管理。':httpReady?'本机 HTTP 接口已启动，尚未验证 ChatGPT 接入。':r.connected===true?'已观测到有效连接，可回到 ChatGPT 调用 WebCodex。':info.alive?'已启动本机进程，尚未确认有效连接。':info.transition?'正在完成状态切换，请稍候…':'准备好配置后，即可启动本机 MCP 连接。');const detail=info.external?'检测到已有启动器锁，当前面板不会接管。请先检查原隧道终端，在作业结束后按 Ctrl+C 正常停止，再回来点击“启动服务”。':r.error_code?(knownErrors[r.error_code]||'请检查本机诊断后重试。')+' ['+r.error_code+']':typeof r.message==='string'?r.message:typeof r.note==='string'?r.note:'';put('runtime-detail',detail);$('runtime-detail').hidden=!detail;put('runtime-updated',new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',second:'2-digit'}));if(r.managed===true&&typeof r.restart_required==='boolean')state.restartRequired=r.restart_required;dirtyChanged();}
-  function markRuntimeUnavailable(){state.runtimeLoaded=false;for(const id of ['runtime-heading','runtime-state','connection-runtime'])put(id,'运行状态已过期');put('connection-owner','等待重新确认');$('runtime-dot').dataset.state='warning';put('runtime-subtitle','无法刷新运行状态，尚未确认服务是否仍在运行。请确认本机面板仍在运行后重试。');put('runtime-detail','最近检查时间保留为上次成功读取时间；恢复连接前不能操作服务。');$('runtime-detail').hidden=false;$('local-dot').dataset.state='error';put('local-status',state.token?'本机连接中断':'需要重新连接');refreshRuntimeButtons();}
+  function renderConnectionEvidence(){
+    const r=state.runtime,t=object(r.tunnel),info=runtimeInfo(),verified=r.connected===true&&r.connection_verified!==false;
+    put('evidence-local',info.alive||info.external?'进程已观测 · '+(info.external?'外部终端':'本地面板'):info.transition?'状态切换中':'未运行或待确认');
+    const rateLimited=['rate_limited','rate_limit'].includes(t.state)||['rate_limited','rate_limit'].includes(t.last_error_category);
+    const route=t.route_mode==='proxy'?'代理':t.route_mode==='direct'?'直连':'路径未确认';
+    put('evidence-poll',r.transport==='http'?'HTTP 传输，未验证 ChatGPT 隧道':rateLimited?'本机健康检查观察到 429 限流 · '+route:t.poll_fresh===true&&verified?'轮询有效 · '+route+(Number.isFinite(t.poll_age_seconds)?' · '+t.poll_age_seconds+' 秒前':''):t.poll_fresh===false?'轮询未更新 · '+route:'轮询待确认 · '+route);
+    const d=object(r.diagnostics);let calls='点击“复制只读测试”开始验证';
+    if(state.verificationStartedAt){
+      if(d.enabled===false)calls='诊断已关闭，无法确认请求是否到达';
+      else if(d.available!==true)calls='诊断不可用，无法确认请求是否到达';
+      else if(d.current_instance_only!==true)calls='实例身份未验证，请核对 ChatGPT 回执';
+      else {const events=array(d.recent||d.events).filter(e=>e.method==='tools/call'&&Date.parse(e.started_at)>=state.verificationStartedAt);calls=['system_status','workspace_list'].map(tool=>{const e=events.find(item=>item.tool===tool);return tool+'：'+(!e?'尚未观测':e.outcome==='rejected'?'已拒绝'+(e.error_code?' ['+e.error_code+']':''):e.outcome==='responded'?'响应已发送':e.outcome==='received'?'已收到，等待响应':'响应未确认')+(e?' · '+e.started_at:'');}).join('；');}
+    }
+    put('evidence-calls',calls);
+    const workspaces=array((state.baseline||{}).workspaces).filter(w=>w.enabled!==false);put('evidence-workspaces',workspaces.map(w=>(w.name||w.id)+'（'+(w.readOnly?'只读':'读写')+'）').join('、')||'没有已启用工作区');
+    put('evidence-config',r.configuration_status==='unavailable'?'磁盘配置无法读取，运行中服务可能仍用旧配置':r.configuration_status==='changed'?'磁盘配置已变更，需重启生效':r.configuration_status==='current'?'与磁盘一致':'待确认');
+  }
+  async function copyVerification(){
+    const prompt='使用 WebCodex 调用 system_status 和 workspace_list，告诉我设备名称、WebCodex 版本、工作区名称和读写权限。不要读取文件内容、修改文件或运行命令。';
+    state.verificationStartedAt=Date.now();$('verification-request').value=prompt;$('verification-request').hidden=false;renderConnectionEvidence();
+    try{if(typeof navigator==='undefined'||!navigator.clipboard)throw new Error('clipboard');await navigator.clipboard.writeText(prompt);put('verification-note','已复制（起点 '+new Date(state.verificationStartedAt).toLocaleTimeString('zh-CN')+'），请粘贴到 ChatGPT 对话并核对设备与版本。');}
+    catch{$('verification-request').focus();$('verification-request').select();put('verification-note','测试语句已选中，请按 Ctrl+C 或 ⌘C 复制。');}
+  }
+  function applyPermissionPreset(){
+    if(!state.draft||state.busy)return;const preset=$('permission-preset').value;if(!['read','edit','commands'].includes(preset))return;
+    array(state.draft.workspaces).forEach(workspace=>{if(workspace.enabled!==false)workspace.readOnly=preset==='read';});
+    set(state.draft,'execution.mode',preset==='commands'?'trusted-host':'disabled');if(preset==='commands')set(state.draft,'execution.commandPolicy','all');
+    clearErrors('workspaces');clearErrors('execution');renderFields();dirtyChanged();toast('已应用到草稿，保存并重启后生效');
+  }
+  function renderRuntime(){
+    const info=runtimeInfo(),r=state.runtime,t=object(r.tunnel),verified=r.connected===true&&r.connection_verified!==false,httpReady=r.transport==='http'&&verified;
+    const waiting=['connected_no_tool_calls','connected_waiting_calls'].includes(t.state);
+    let label=info.external?'发现已有启动器':httpReady?'本机 HTTP 已就绪':verified?(waiting?'隧道在线，等待 ChatGPT 首次调用':'隧道轮询已验证'):r.connection_verified===false&&info.alive?'连接待确认':info.raw==='running'?'本机已启动，等待连接':runtimeLabels[info.raw]||'运行状态待确认';
+    put('runtime-heading',label);put('runtime-state',label);put('connection-runtime',label);put('connection-owner',info.external?'外部终端':r.managed===true||r.owner==='panel'||r.ownership==='panel'?'本地面板':'未启动');
+    $('runtime-dot').dataset.state=info.external||r.configuration_status==='unavailable'?'warning':verified?'ok':['failed','error'].includes(info.raw)?'error':'warning';
+    put('runtime-subtitle',info.external?'请先在原窗口停止后再由此管理。':httpReady?'本机 HTTP 接口已启动，尚未验证 ChatGPT 接入。':verified?'请复制只读测试，在 ChatGPT 核对设备与工作区；响应不代表已执行成功。':info.alive?'进程已启动，连接待确认。':info.transition?'状态切换中…':'服务未运行。');
+    const detail=info.external?'检测到外部启动器锁。请先在原终端按 Ctrl+C 正常停止，再点击“启动服务”。':r.error_code?(knownErrors[r.error_code]||'请检查诊断后重试。')+' ['+r.error_code+']':typeof r.message==='string'?r.message:typeof r.note==='string'?r.note:'';
+    put('runtime-detail',detail);$('runtime-detail').hidden=!detail;put('runtime-updated',r.health_checked_at||new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',second:'2-digit'}));
+    if(r.managed===true&&typeof r.restart_required==='boolean')state.restartRequired=r.restart_required;renderConnectionEvidence();dirtyChanged();
+  }
+  function markRuntimeUnavailable(){state.runtimeLoaded=false;for(const id of ['runtime-heading','runtime-state','connection-runtime'])put(id,'运行状态已过期');for(const id of ['evidence-local','evidence-poll','evidence-calls'])put(id,'本轮检查失败，状态待确认');put('connection-owner','待确认');$('runtime-dot').dataset.state='warning';put('runtime-subtitle','无法刷新运行状态，尚未确认服务是否仍在运行。');put('runtime-detail','恢复本机连接前无法操作服务。');$('runtime-detail').hidden=false;$('local-dot').dataset.state='error';put('local-status',state.token?'本机连接中断':'需要重新连接');refreshRuntimeButtons();}
   function applyRuntimeResult(result){
     const runtime=object(result.status&&typeof result.status==='object'?result.status:result.runtime&&typeof result.runtime==='object'?result.runtime:result);
     if(typeof (runtime.state||runtime.status||runtime.phase)!=='string')throw new Error('Missing runtime status');
@@ -193,35 +769,73 @@ export function renderLocalAdmin(): string {
       throw error;
     }
   }
-  function applyConfigResult(result){clearErrors();state.baseline=clone(object(result.values));state.draft=clone(state.baseline);state.accessCheck=null;state.revision=result.saved_revision||result.revision||'';state.secretStatus=object(result.secrets);state.secrets={};state.readOnly=object(result.read_only);state.configPath=result.config_path||'';state.format=result.format||'';if(result.server_version||typeof result.version==='string')put('version',result.server_version||result.version);renderFields();renderOverview();dirtyChanged();const issues=array(result.issues);if(issues.some(item=>item.code==='PANEL_PROXY_INVALID'))notice('已有代理地址不符合当前规则，已隐藏。请在连接设置中填写不含用户名、密码的代理地址。','warning');else $('global-notice').hidden=true;}
+  function applyConfigResult(result){clearErrors();state.baseline=clone(object(result.values));state.draft=clone(state.baseline);state.accessCheck=null;state.revision=result.saved_revision||result.revision||'';state.secretStatus=object(result.secrets);state.secrets={};state.readOnly=object(result.read_only);state.configPath=result.config_path||'';state.format=result.format||'';if(result.server_version||typeof result.version==='string')put('version',result.server_version||result.version);renderFields();renderOverview();dirtyChanged();const issues=array(result.issues);if(issues.some(item=>item.code==='PANEL_PROXY_INVALID'))notice('已有代理地址不符合规则已隐藏，请在连接设置重新填写不含账号密码的地址。','warning');else $('global-notice').hidden=true;}
   async function loadConfig(){const sequence=++state.loadSequence;const result=await api('/api/config');if(sequence!==state.loadSequence)return;state.reloadRequired=false;applyConfigResult(result);}
   function requestBody(){
-    // Clipboard copies of API keys commonly include a trailing newline. Keep
-    // the server's strict no-whitespace rule, but remove harmless outer
-    // whitespace in the browser before submitting so a paste does not produce
-    // an opaque configuration rejection. Embedded whitespace is still
-    // rejected by the server and shown as a field error.
     const secrets=Object.fromEntries(Object.entries(state.secrets).map(([key,value])=>[key,typeof value==='string'?value.trim():value]));
     const candidate=patch();
-    // Tunnel values are single-line tokens/URLs; trimming outer clipboard
-    // whitespace is safe and keeps the strict server validation meaningful.
     if(candidate && typeof candidate==='object' && candidate.tunnel && typeof candidate.tunnel==='object') {
       candidate.tunnel={...candidate.tunnel};
       for(const key of ['id','proxyUrl','clientPath','clientVersion']) if(typeof candidate.tunnel[key]==='string') candidate.tunnel[key]=candidate.tunnel[key].trim();
     }
     return {expected_revision:state.revision,patch:candidate,...(Object.keys(secrets).length?{secrets}:{})};
   }
-  function permissionChanges(){const b=state.baseline||{},d=state.draft||{},out=[];if(get(d,'execution.mode','disabled')==='trusted-host'&&(get(b,'execution.mode','disabled')!=='trusted-host'||get(b,'execution.commandPolicy','allowlist')!==get(d,'execution.commandPolicy','allowlist')))out.push('开启本机命令执行：无需逐个放行程序，命令以当前账户权限运行，可访问该账户有权访问的文件和网络；这不是系统沙箱。工作区只读保护仍用于 WebCodex 文件操作与作业准入，但不能隔离已启动程序。');if(!get(b,'codexSessions.enabled',false)&&get(d,'codexSessions.enabled',false))out.push('开启 Codex 会话读取：WebCodex 可读取配置目录中的历史会话。');if(get(b,'codexSessions.home',null)!==get(d,'codexSessions.home',null))out.push('更改 Codex 历史目录：'+(get(d,'codexSessions.home',null)||'使用自动发现'));array(d.workspaces).forEach(w=>{const old=array(b.workspaces).find(o=>w.id&&o.id===w.id);if(!old)out.push('新增工作区“'+(w.name||'未命名')+'”：'+w.root+'（'+(w.readOnly?'只读':'可读写')+'）。');else{if(old.root!==w.root)out.push('更改“'+(w.name||w.id)+'”的可访问目录：'+w.root);if(old.readOnly&&!w.readOnly)out.push('开放“'+(w.name||w.id)+'”的写入权限。');if(old.enabled===false&&w.enabled!==false)out.push('重新启用工作区“'+(w.name||w.id)+'”。');}});if(get(b,'server.transport','stdio')!=='http'&&get(d,'server.transport','stdio')==='http')out.push('将默认 MCP 传输切换为本机 HTTP 接口。');if(!get(b,'tunnel.enabled',false)&&get(d,'tunnel.enabled',false))out.push('启用官方 MCP 隧道，允许已连接的 ChatGPT 访问获授权的本机功能。');if(state.secrets.tunnelApiKey===null)out.push('清除已保存的 OpenAI API key，隧道可能无法连接。');if(state.secrets.httpBearerToken===null)out.push('清除 HTTP 访问令牌，HTTP 模式可能无法启动。');return out;}
+  function permissionChanges(){const b=state.baseline||{},d=state.draft||{},out=[];if(get(d,'execution.mode','disabled')==='trusted-host'&&(get(b,'execution.mode','disabled')!=='trusted-host'||get(b,'execution.commandPolicy','allowlist')!==get(d,'execution.commandPolicy','allowlist')))out.push('开启本机命令执行：无需逐个放行程序，命令以当前账户权限运行（不是系统沙箱）。');if(!get(b,'codexSessions.enabled',false)&&get(d,'codexSessions.enabled',false))out.push('开启 Codex 会话读取（只读）。');if(get(b,'codexSessions.home',null)!==get(d,'codexSessions.home',null))out.push('更改 Codex 目录：'+(get(d,'codexSessions.home',null)||'自动发现'));array(d.workspaces).forEach(w=>{const old=array(b.workspaces).find(o=>w.id&&o.id===w.id);if(!old)out.push('新增工作区“'+(w.name||'未命名')+'”：'+w.root+'（'+(w.readOnly?'只读':'可读写')+'）');else{if(old.root!==w.root)out.push('更改“'+(w.name||w.id)+'”目录：'+w.root);if(old.readOnly&&!w.readOnly)out.push('开放“'+(w.name||w.id)+'”写入权限');if(old.enabled===false&&w.enabled!==false)out.push('启用工作区“'+(w.name||w.id)+'”');}});if(get(b,'server.transport','stdio')!=='http'&&get(d,'server.transport','stdio')==='http')out.push('切换默认传输为本机 HTTP 接口');if(!get(b,'tunnel.enabled',false)&&get(d,'tunnel.enabled',false))out.push('启用官方 MCP 隧道');if(state.secrets.tunnelApiKey===null)out.push('清除已保存的 OpenAI API key，隧道可能无法连接');if(state.secrets.httpBearerToken===null)out.push('清除 HTTP 访问令牌，HTTP 模式可能无法启动');return out;}
   function confirmAction(title,description,changes,button){put('dialog-heading',title);put('dialog-description',description);$('dialog-changes').replaceChildren(...changes.map(line=>make('li',line)));put('dialog-confirm',button);$('confirm-dialog').showModal();return new Promise(resolve=>{dialogResolve=resolve;});}
-  async function validateConfig(){if(state.busy||!state.draft)return;clearErrors();busy(true);try{const result=await api('/api/config/validate',requestBody());notice('配置校验通过。草稿尚未保存，服务保持当前配置。');toast('配置格式、路径和权限校验通过');return result;}catch(error){fail(error);}finally{busy(false);}}
-  async function saveConfig(restart){if(state.busy||!state.draft)return;const changes=permissionChanges();if(restart)changes.push('重启 MCP 服务会暂时中断连接，请确认当前没有正在执行的作业。');if(changes.length&&!await confirmAction(restart?'保存并重启服务':'确认权限变更','以下更改只作用于当前设备。请确认访问范围符合你的预期。',changes,restart?'确认保存并重启':'确认保存'))return;if(restart&&!checkRuntimeAction('restart'))return;clearErrors();++state.runtimeSequence;busy(true);try{await api('/api/config/validate',requestBody());if(isDirty()){const result=await api('/api/config/save',requestBody());state.restartRequired=result.restart_required!==false;applyConfigResult(result);if(result.changed_again||result.readback_verified===false||result.readback_error){state.reloadRequired=true;notice('配置已成功保存，但随后发生外部更改或无法验证回读。本次不会自动重启，请点击“刷新”核对当前配置。','warning');toast('已保存，请刷新核对后再重启');return;}notice(state.restartRequired?'配置已保存。重启 MCP 服务后，新设置才会生效。':'配置已保存。');toast('配置已安全保存');}if(restart){if(state.reloadRequired)throw Object.assign(new Error('请先刷新并核对磁盘上的最新配置，再重启服务。'),{safe:true});if(!await submitRuntimeAction({action:'restart',expected_revision:state.revision}))return;state.restartRequired=false;notice('已提交服务重启。正在检查实际运行状态…');await refreshRuntime(true);} }catch(error){fail(error);}finally{busy(false);}}
-  async function runtimeAction(action){if(state.busy)return;if(action!=='start'&&!await confirmAction(action==='stop'?'停止 MCP 服务':'重启 MCP 服务','此操作会暂时中断 ChatGPT 与这台设备的连接。',['请确认当前没有正在执行的作业。',isDirty()?'当前未保存草稿不会应用；服务仍使用磁盘上的配置。':'服务将使用已保存的配置。'],action==='stop'?'确认停止':'确认重启'))return;if(!checkRuntimeAction(action))return;busy(true);try{if(!await submitRuntimeAction({action,...(action==='stop'?{}:{expected_revision:state.revision})}))return;if(action!=='stop')state.restartRequired=false;notice(action==='stop'?'已提交停止请求，正在确认服务状态。':'已提交'+(action==='start'?'启动':'重启')+'请求，正在确认服务状态。');await refreshRuntime(true);}catch(error){fail(error);}finally{busy(false);}}
+  async function validateConfig(){if(state.busy||!state.draft)return;clearErrors();busy(true);try{const result=await api('/api/config/validate',requestBody());notice('配置校验通过（未保存）。');toast('配置校验通过');return result;}catch(error){fail(error);}finally{busy(false);}}
+  async function saveConfig(restart){if(state.busy||!state.draft)return;const changes=permissionChanges();if(restart)changes.push('重启会短暂中断连接，请确认无活动作业。');if(changes.length&&!await confirmAction(restart?'保存并重启服务':'确认权限变更','请核对以下权限或连接变更：',changes,restart?'确认保存并重启':'确认保存'))return;if(restart&&!checkRuntimeAction('restart'))return;clearErrors();++state.runtimeSequence;busy(true);try{await api('/api/config/validate',requestBody());if(isDirty()){const result=await api('/api/config/save',requestBody());state.restartRequired=result.restart_required!==false;applyConfigResult(result);if(result.changed_again||result.readback_verified===false||result.readback_error){state.reloadRequired=true;notice('配置已成功保存，但发生外部变更或回读未验证，本次不会自动重启，请点击刷新核对。','warning');toast('已保存，请刷新核对后再重启');return;}notice(state.restartRequired?'配置已保存，重启后生效。':'配置已保存。');toast('配置已保存');}if(restart){if(state.reloadRequired)throw Object.assign(new Error('请先刷新并核对磁盘配置后再重启。'),{safe:true});if(!await submitRuntimeAction({action:'restart',expected_revision:state.revision}))return;state.restartRequired=false;notice('已提交重启，正在检查运行状态…','loading');await refreshRuntime(true);} }catch(error){fail(error);}finally{busy(false);}}
+  async function runtimeAction(action){if(state.busy)return;if(action!=='start'&&!await confirmAction(action==='stop'?'停止 MCP 服务':'重启 MCP 服务','此操作会中断当前连接。',['请确认没有正在执行的作业。',isDirty()?'未保存草稿不会应用，服务仍使用磁盘配置。':'服务将使用已保存配置。'],action==='stop'?'确认停止':'确认重启'))return;if(!checkRuntimeAction(action))return;busy(true);try{if(!await submitRuntimeAction({action,...(action==='stop'?{}:{expected_revision:state.revision})}))return;if(action!=='stop')state.restartRequired=false;notice(action==='stop'?'已提交停止请求…':'已提交'+(action==='start'?'启动':'重启')+'请求…','loading');await refreshRuntime(true);}catch(error){fail(error);}finally{busy(false);}}
   $('dialog-cancel').addEventListener('click',()=>{$('confirm-dialog').close();if(dialogResolve){dialogResolve(false);dialogResolve=undefined;}});$('dialog-confirm').addEventListener('click',()=>{$('confirm-dialog').close();if(dialogResolve){dialogResolve(true);dialogResolve=undefined;}});$('confirm-dialog').addEventListener('cancel',()=>{if(dialogResolve){dialogResolve(false);dialogResolve=undefined;}});
+  $('copy-verification').addEventListener('click',copyVerification);
+  const updateMessages={UPDATE_UNSUPPORTED:'在线升级仅支持 Windows 托盘安装版。',UPDATE_INSTALLATION_INVALID:'安装记录不匹配，请重新运行安装程序。',UPDATE_SIGNATURE_INVALID:'更新签名验证失败。',UPDATE_FEED_INVALID:'更新清单无效。',UPDATE_DOWNLOAD_FAILED:'无法连接更新源，请稍后重试。',UPDATE_DOWNLOAD_TIMEOUT:'下载超时，请稍后重试。',UPDATE_CHECKSUM_INVALID:'更新包校验失败，请重试。',UPDATE_RELEASE_CHANGED:'更新版本已变化，请重新检查。',UPDATE_ALREADY_PREPARED:'已有更新正在准备。',UPDATE_VERSION_CONFLICT:'更新目录已存在，请检查安装目录。',UPDATE_INSTALL_FAILED:'更新准备失败，请检查网络后重试。',UPDATE_INSTALL_TIMEOUT:'更新准备超时，请重试。',UPDATE_START_FAILED:'新版启动失败，已恢复原版本。',UPDATE_ROLLBACK_BLOCKED:'更新版本低于已验证版本。',UPDATE_IN_PROGRESS:'正在安装更新，请稍候。'};
+  function updateMessage(error){return updateMessages[error?.code]||knownErrors[error?.code]||'更新未完成，请稍后重试。';}
+  function closeUpdateDialog(){if(!state.updating&&$('update-dialog').open)$('update-dialog').close();}
+  async function checkUpdate(){
+    if(state.busy||!state.token)return;
+    busy(true);state.update=null;$('update-cancel').disabled=false;$('update-close').disabled=false;
+    $('update-install').disabled=true;$('update-details').replaceChildren();put('update-message','正在检查更新…');
+    if(!$('update-dialog').open)$('update-dialog').showModal();
+    try{
+      const result=await api('/api/updates/check');state.update=result;
+      put('update-message',!result.supported?'在线升级仅支持 Windows 托盘安装版。':result.available?'发现新版本 '+result.latest_version:'当前已是最新版本。');
+      if(result.supported){
+        const rows=[['当前版本',result.current_version],['最新版本',result.latest_version]];
+        if(result.available)rows.push(['下载大小',(result.download_bytes/1048576).toFixed(1)+' MB']);
+        $('update-details').replaceChildren(...rows.map(([name,value])=>{const row=make('div',undefined,'update-meta-row');row.append(make('span',name),make('strong',value));return row;}));
+      }
+      $('update-install').disabled=!result.supported||!result.available;
+    }catch(error){put('update-message',updateMessage(error));}finally{busy(false);}
+  }
+  async function installUpdate(){
+    const release=state.update;if(state.busy||!release?.available||!release.supported)return;
+    if(isDirty()){put('update-message','请先保存或撤销未保存的更改。');return;}
+    state.updating=true;busy(true);$('update-install').disabled=true;$('update-cancel').disabled=true;$('update-close').disabled=true;
+    let prepared=false,committed=false;
+    try{
+      put('update-message','正在下载并准备更新…');
+      let progress=await api('/api/updates/prepare',{version:release.latest_version,sequence:release.sequence});
+      const deadline=Date.now()+15*60*1000;
+      while(progress.state==='preparing'&&Date.now()<deadline){await new Promise(resolve=>setTimeout(resolve,1000));progress=await api('/api/updates/status');}
+      if(progress.state!=='ready')throw Object.assign(new Error(),{code:progress.code||'UPDATE_INSTALL_TIMEOUT'});
+      prepared=true;put('update-message','正在安装，即将重新打开面板…');
+      await api('/api/updates/commit',{version:release.latest_version});
+      committed=true;put('update-message','正在重新启动，配置和工作区已保留。');
+    }catch(error){
+      if(prepared)await api('/api/updates/cancel',{version:release.latest_version}).catch(()=>{});
+      put('update-message',updateMessage(error));
+    }finally{
+      if(!committed){state.updating=false;busy(false);$('update-cancel').disabled=false;$('update-close').disabled=false;$('update-install').disabled=false;}
+    }
+  }
+  $('update-check').addEventListener('click',checkUpdate);$('update-install').addEventListener('click',installUpdate);
+  $('update-cancel').addEventListener('click',closeUpdateDialog);$('update-close').addEventListener('click',closeUpdateDialog);
+  $('update-dialog').addEventListener('cancel',event=>{if(state.updating)event.preventDefault();});
+  $('apply-permission-preset').addEventListener('click',applyPermissionPreset);
   document.querySelectorAll('[data-nav]').forEach(node=>node.addEventListener('click',()=>navigate(node.dataset.nav)));document.querySelectorAll('[data-goto]').forEach(node=>node.addEventListener('click',()=>navigate(node.dataset.goto)));$('add-workspace').addEventListener('click',addWorkspace);$('enable-full-access').addEventListener('click',enableFullAccess);$('access-check').addEventListener('click',checkAccess);$('toast-close').addEventListener('click',()=>{$('toast').hidden=true;});$('validate').addEventListener('click',validateConfig);$('save').addEventListener('click',()=>saveConfig(false));$('save-restart').addEventListener('click',()=>saveConfig(true));$('runtime-start').addEventListener('click',()=>runtimeAction('start'));$('runtime-stop').addEventListener('click',()=>runtimeAction('stop'));$('runtime-restart').addEventListener('click',()=>runtimeAction('restart'));
-  $('discard').addEventListener('click',async()=>{if(state.busy)return;if(!await confirmAction('撤销未保存更改','将丢弃当前页面的草稿，并重新读取磁盘配置。',['本次输入但尚未保存的密钥也会清空。'],'撤销并重新载入'))return;busy(true);try{await loadConfig();toast('已重新载入磁盘上的配置');}catch(error){fail(error);}finally{busy(false);}});
-  const refresh=async()=>{if(state.busy)return;busy(true);try{if(!await refreshRuntime())return;if(!isDirty())await loadConfig();else toast('运行状态已刷新，未保存草稿已保留');}catch(error){fail(error);}finally{busy(false);}};$('refresh').addEventListener('click',refresh);$('connection-refresh').addEventListener('click',()=>refreshRuntime());
+  $('discard').addEventListener('click',async()=>{if(state.busy)return;if(!await confirmAction('撤销未保存更改','将丢弃当前草稿并重新读取磁盘配置。',['未保存的密钥输入也会清空。'],'撤销并重载'))return;busy(true);try{await loadConfig();toast('已重新载入磁盘配置');}catch(error){fail(error);}finally{busy(false);}});
+  const refresh=async()=>{if(state.busy)return;busy(true);try{if(!await refreshRuntime())return;if(!isDirty())await loadConfig();else toast('运行状态已刷新，草稿已保留');}catch(error){fail(error);}finally{busy(false);}};$('refresh').addEventListener('click',refresh);$('connection-refresh').addEventListener('click',()=>refreshRuntime());
   window.addEventListener('beforeunload',event=>{if(isDirty()){event.preventDefault();event.returnValue='';}});
-  (async()=>{try{const params=new URLSearchParams(location.hash.slice(1));const incoming=params.get('token');history.replaceState(null,'',location.pathname+location.search);if(incoming){state.token=incoming;try{sessionStorage.setItem(storageKey,incoming);}catch{}}else{try{state.token=sessionStorage.getItem(storageKey)||'';}catch{}}if(!/^[A-Za-z0-9._~-]{32,512}$/.test(state.token)){state.token='';try{sessionStorage.removeItem(storageKey);}catch{}}if(!state.token)throw Object.assign(new Error('请在本机运行 WebCodex panel 命令，从带临时凭据的链接打开控制中心。'),{safe:true});busy(true);await loadConfig();await refreshRuntime();}catch(error){fail(error);}finally{busy(false);}setInterval(()=>{if(!state.busy&&state.token&&document.visibilityState==='visible')void refreshRuntime(true);},7000);})();
+  (async()=>{try{const params=new URLSearchParams(location.hash.slice(1));const incoming=params.get('token');history.replaceState(null,'',location.pathname+location.search);if(incoming){state.token=incoming;try{sessionStorage.setItem(storageKey,incoming);}catch{}}else{try{state.token=sessionStorage.getItem(storageKey)||'';}catch{}}if(!/^[A-Za-z0-9._~-]{32,512}$/.test(state.token)){state.token='';try{sessionStorage.removeItem(storageKey);}catch{}}if(!state.token)throw Object.assign(new Error('请在本机运行 WebCodex panel 命令打开带临时凭据的链接。'),{safe:true});busy(true);await loadConfig();await refreshRuntime();}catch(error){fail(error);}finally{busy(false);}setInterval(()=>{if(!state.busy&&state.token&&document.visibilityState==='visible')void refreshRuntime(true);},7000);})();
 })();
 </script>
 </body>

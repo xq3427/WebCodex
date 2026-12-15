@@ -83,6 +83,46 @@ node_compatible() {
   "$1" -e 'const v=process.versions.node.split(".").map(Number);process.exit(v[0]>22||(v[0]===22&&v[1]>=16)?0:1)' >/dev/null 2>&1
 }
 quote_sh() { printf "'"; printf '%s' "$1" | sed "s/'/'\\\\''/g"; printf "'"; }
+read_config_selection() {
+  [ -f "$1" ] && [ "$(wc -c < "$1")" -le 32768 ] || fail 'The saved configuration selection is unreadable. Run the installer with --config PATH. Launchers are unchanged.'
+  awk '
+    NR == 1 { if ($0 != "webcodex-config-path-v1") invalid=1; next }
+    NR == 2 { if ($0 !~ /^\// || $0 ~ /[[:cntrl:]]/) invalid=1; selected=$0; next }
+    { invalid=1 }
+    END { if (NR != 2 || invalid) exit 1; print selected }
+  ' "$1" || fail 'The saved configuration selection is invalid. Run the installer with --config PATH to select the original configuration. Launchers are unchanged.'
+}
+read_legacy_config_selection() {
+  # Parse only literal tokens written by our earlier launcher generator. Do not
+  # source the file or use eval: shell expressions in a launcher are untrusted.
+  [ -f "$1" ] && [ "$(wc -c < "$1")" -le 65536 ] || fail 'The previous launcher configuration could not be identified. Run the installer with --config PATH. Launchers are unchanged.'
+  awk '
+    function literal(text, start,    i, char, value) {
+      if (substr(text,start,1) != quote) return 0;
+      value=""; i=start+1;
+      while (i <= length(text)) {
+        char=substr(text,i,1);
+        if (char == quote) {
+          if (substr(text,i,4) == quote backslash quote quote) { value=value quote; i+=4; continue }
+          token_end=i; token_value=value; return 1;
+        }
+        if (char ~ /[[:cntrl:]]/) return 0;
+        value=value char; i++;
+      }
+      return 0;
+    }
+    BEGIN { quote=sprintf("%c",39); backslash=sprintf("%c",92); separator=" \"$@\" --config " }
+    /^exec / {
+      if (!literal($0,6)) next;
+      position=token_end+1; if (substr($0,position,1) != " ") next;
+      if (!literal($0,position+1)) next;
+      position=token_end+1; if (substr($0,position,length(separator)) != separator) next;
+      if (!literal($0,position+length(separator)) || token_end != length($0) || token_value !~ /^\//) next;
+      selected=token_value; count++;
+    }
+    END { if (count != 1) exit 1; print selected }
+  ' "$1" || fail 'The previous launcher configuration could not be identified. Run the installer with --config PATH. Launchers are unchanged.'
+}
 
 printf '%s\n' 'WebCodex local installer'
 set -- "$SCRIPT_DIR"/webcodex-mcp-*.tgz
@@ -104,17 +144,30 @@ fi
 mkdir -p -- "$install_dir"
 install_dir=$(CDPATH= cd -P -- "$install_dir" && pwd)
 [ "$install_dir" != / ] || fail 'Choose a dedicated installation directory, not the filesystem root.'
+selection_record=$install_dir/.webcodex-config-path
+retained_config=0
 if [ -n "$config" ]; then
   case "$config" in /*) ;; *) config=$PWD/$config ;; esac
+elif [ -e "$selection_record" ] || [ -L "$selection_record" ]; then
+  config=$(read_config_selection "$selection_record") || exit 1
+  retained_config=1
 else
   has_json=0
   has_toml=0
   if [ -e "$install_dir/config.json" ] || [ -L "$install_dir/config.json" ]; then has_json=1; fi
   if [ -e "$install_dir/config.toml" ] || [ -L "$install_dir/config.toml" ]; then has_toml=1; fi
   if [ "$has_json" -eq 1 ] && [ "$has_toml" -eq 1 ]; then fail 'Both config.json and config.toml exist. Run the installer with --config PATH to explicitly select one. Both files have been preserved.'; fi
-  if [ "$has_json" -eq 1 ]; then config=$install_dir/config.json; else config=$install_dir/config.toml; fi
+  if [ -e "$install_dir/webcodex" ] || [ -L "$install_dir/webcodex" ]; then
+    config=$(read_legacy_config_selection "$install_dir/webcodex") || exit 1
+    retained_config=1
+  elif [ "$has_json" -eq 1 ]; then config=$install_dir/config.json; else config=$install_dir/config.toml; fi
 fi
-if [ -e "$config" ] && [ ! -f "$config" ]; then fail "The selected configuration path is not a file: $config"; fi
+printf '%s\n' "$config" | LC_ALL=C awk 'NR > 1 || /[[:cntrl:]]/ { invalid=1 } END { exit !invalid }' && fail 'Configuration paths cannot contain control characters.'
+if [ "$retained_config" -eq 1 ] && [ ! -f "$config" ]; then
+  fail "The previous configuration is missing or is not a file: $config. Restore it or run the installer with --config PATH to select its new location. Launchers are unchanged."
+fi
+if { [ -e "$config" ] || [ -L "$config" ]; } && [ ! -f "$config" ]; then fail "The selected configuration path is not a file: $config. Run the installer with --config PATH. Launchers are unchanged."; fi
+printf 'Configuration selected: %s\n' "$config"
 [ -n "$workspace" ] || workspace=$install_dir/workspace
 mkdir -p -- "$workspace"
 workspace=$(CDPATH= cd -P -- "$workspace" && pwd)
@@ -177,7 +230,9 @@ printf '%s\n' 'Existing configuration will be preserved. No system PATH or servi
 set -- "$cli" setup --workspace "$workspace" --config "$config" --no-panel
 if [ -n "$proxy" ]; then set -- "$@" --proxy "$proxy"; fi
 # Publish a launcher only after the requested workspace is in a valid config.
-"$node_exe" "$@" || fail 'WebCodex setup failed. Launchers are unchanged. Rerun sh install.sh with the same options to retry.'
+"$node_exe" "$@" || fail 'WebCodex setup failed. Launchers and the saved configuration selection are unchanged. Restore the selected configuration if it is invalid, or rerun sh install.sh with --config PATH to select another file. Use the same workspace and proxy options to retry.'
+# Store only the successful path, never configuration contents or credentials.
+(umask 077; printf 'webcodex-config-path-v1\n%s\n' "$config" > "$selection_record.new.$$")
 {
   printf '%s\n' '#!/bin/sh' 'set -eu'
   printf 'PATH='; quote_sh "$(dirname -- "$node_exe"):"; printf '$PATH\nexport PATH\n'
@@ -186,6 +241,7 @@ if [ -n "$proxy" ]; then set -- "$@" --proxy "$proxy"; fi
 } > "$launcher.new.$$"
 chmod 700 "$launcher.new.$$"
 mv -f -- "$launcher.new.$$" "$launcher"
+mv -f -- "$selection_record.new.$$" "$selection_record"
 printf 'Start the management page later: '; quote_sh "$launcher"; printf '\n'
 if [ "$no_panel" -eq 0 ]; then
   "$node_exe" "$cli" setup --config "$config" || fail 'WebCodex is installed. Run the launcher above to reopen the dashboard.'

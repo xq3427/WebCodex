@@ -7,11 +7,15 @@ import { fileURLToPath } from 'node:url';
 import { request } from 'node:http';
 import { AppError } from './errors.js';
 import { validateConfig } from './config.js';
-import { assertTunnelConfigRevision, readTunnelStatus, runTunnel, type TunnelProgressEvent, type TunnelRunOptions } from './tunnel.js';
+import { assertTunnelConfigRevision, readTunnelStatus, runTunnel, type TunnelProgressEvent, type TunnelRunOptions, type TunnelStatus } from './tunnel.js';
 import type { AppConfig } from './types.js';
 
 export interface PanelRuntimeSnapshot { config: AppConfig; revision: string }
-export interface PanelRuntimeInspection { external: boolean; connected?: boolean; activeJobs: number | null }
+export interface PanelRuntimeInspection { external: boolean; connected?: boolean; activeJobs: number | null; tunnel?: TunnelStatus }
+export interface PanelTunnelHealth {
+  state: string; mcp_ready?: boolean; poll_fresh?: boolean; poll_age_seconds?: number | null;
+  successful_tool_calls?: number; last_error_category?: string; route_mode?: string;
+}
 export interface PanelRuntimeStatus {
   state: 'stopped' | 'starting' | 'running' | 'stopping' | 'failed' | 'external';
   managed: boolean;
@@ -24,6 +28,12 @@ export interface PanelRuntimeStatus {
   started_at?: string;
   loaded_revision?: string;
   needs_one_time_handoff?: boolean;
+  connection_verified: boolean;
+  configuration_status: 'current' | 'changed' | 'unavailable';
+  health_checked_at?: string;
+  last_connected_at?: string;
+  tunnel?: PanelTunnelHealth;
+  reconnect?: { attempt: number; max_attempts: number; next_attempt_at: string };
 }
 export interface PanelRuntimeAction { action: 'start' | 'stop' | 'restart'; expected_revision?: string }
 export interface PanelRuntimeOptions {
@@ -31,6 +41,27 @@ export interface PanelRuntimeOptions {
   run?: (config: AppConfig, options: TunnelRunOptions) => Promise<{ exit_code: number }>;
   inspect?: (config: AppConfig) => Promise<PanelRuntimeInspection>;
   shutdownTimeoutMs?: number;
+  /** A finite budget for previously connected, owned stdio clients only. No business request is replayed. */
+  reconnectDelaysMs?: readonly number[];
+}
+
+const tunnelStates = new Set(['disabled', 'invalid_control_file', 'not_running', 'launcher_unverified', 'stale_health_file',
+  'unsafe_health_url', 'client_unverified', 'diagnostics_unavailable', 'endpoint_mismatch', 'local_unhealthy',
+  'authentication_or_permission', 'rate_limited', 'network_timeout', 'poll_not_fresh', 'mcp_not_ready',
+  'connected_tools_called', 'connected_no_tool_calls']);
+const errorCategories = new Set(['authentication_or_permission', 'rate_limited', 'network_timeout', 'none_observed']);
+const unverifiedTunnelStates = new Set(['diagnostics_unavailable', 'invalid_control_file', 'launcher_unverified',
+  'stale_health_file', 'unsafe_health_url', 'client_unverified', 'endpoint_mismatch']);
+/** Do not expose paths, arbitrary client text, identifiers or credentials through runtime health. */
+function publicTunnelHealth(status: TunnelStatus): PanelTunnelHealth {
+  const value: PanelTunnelHealth = { state: tunnelStates.has(status.state) ? status.state : 'diagnostics_unavailable' };
+  for (const name of ['mcp_ready', 'poll_fresh'] as const) if (typeof status[name] === 'boolean') value[name] = status[name];
+  if (status.poll_age_seconds === null || typeof status.poll_age_seconds === 'number' && Number.isFinite(status.poll_age_seconds) &&
+      Math.abs(status.poll_age_seconds) <= Number.MAX_SAFE_INTEGER) value.poll_age_seconds = status.poll_age_seconds;
+  if (Number.isSafeInteger(status.successful_tool_calls) && status.successful_tool_calls! >= 0) value.successful_tool_calls = status.successful_tool_calls;
+  if (status.last_error_category && errorCategories.has(status.last_error_category)) value.last_error_category = status.last_error_category;
+  if (['proxy', 'direct', 'unknown'].includes(status.route_mode ?? '')) value.route_mode = status.route_mode;
+  return value;
 }
 
 const fail = (code: string) => new AppError(code, ({
@@ -159,13 +190,15 @@ export async function inspectPanelRuntime(config: AppConfig): Promise<PanelRunti
     throw fail('PANEL_STATE_UNAVAILABLE');
   }
   let external = false;
+  let observedTunnel: TunnelStatus | undefined;
   try {
     await noLinkedParents(path.join(config.stateDir, 'tunnel'));
     await lstat(path.join(config.stateDir, 'tunnel', 'launcher.lock'));
     // The tunnel layer already has a bounded, identity-checked abandoned-lock
     // recovery path. Let a managed start reach it only when the recorded PID is
     // definitely gone; malformed, inaccessible or live launchers stay external.
-    external = (await readTunnelStatus(config, { timeoutMs: 1500 })).state !== 'not_running';
+    observedTunnel = await readTunnelStatus(config, { timeoutMs: 1500 });
+    external = observedTunnel.state !== 'not_running';
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw fail('PANEL_STATE_UNAVAILABLE');
   }
@@ -223,17 +256,18 @@ export async function inspectPanelRuntime(config: AppConfig): Promise<PanelRunti
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') activeJobs = 0;
     // A linked, changed, busy, or incompatible database must never become a false zero.
   }
-  let connected = false;
-  if (external) {
-    try { connected = config.server?.transport === 'http' ? await httpReady(config) : (await readTunnelStatus(config, { timeoutMs: 1500 })).connected === true; }
-    catch { /* Ownership remains external even when its health is unavailable. */ }
-  }
-  return { external, connected, activeJobs };
+  // An owned launcher's lock is external to this read-only inspector too. Always
+  // observe health afresh; the manager separately tracks which run it owns.
+  const tunnel = config.server?.transport === 'http' ? undefined : observedTunnel ?? await readTunnelStatus(config, { timeoutMs: 1500 });
+  const connected = config.server?.transport === 'http' ? await httpReady(config) : tunnel?.connected === true;
+  return { external, connected, activeJobs, ...(tunnel ? { tunnel } : {}) };
 }
 
 type OwnedRun = {
   config: AppConfig; revision: string; controller: AbortController; done: Promise<void>;
   state: PanelRuntimeStatus['state']; phase: PanelRuntimeStatus['phase']; connected: boolean; startedAt: string;
+  everConnected: boolean; recoveryAllowed: boolean; health?: PanelTunnelHealth; healthObservedAt?: number; lastConnectedAt?: string;
+  reconnect?: PanelRuntimeStatus['reconnect'];
 };
 
 /** A local panel owns only runs it created; an existing CLI launcher is never signalled or adopted. */
@@ -242,12 +276,16 @@ export class PanelRuntime {
   private readonly run: NonNullable<PanelRuntimeOptions['run']>;
   private readonly inspect: NonNullable<PanelRuntimeOptions['inspect']>;
   private readonly shutdownTimeoutMs: number;
+  private readonly reconnectDelaysMs: readonly number[];
   private queue: Promise<unknown> = Promise.resolve();
   private pendingActions = new Map<string, Promise<{ ok: true; action: PanelRuntimeAction['action']; status: PanelRuntimeStatus }>>();
   private owned?: OwnedRun;
   private state: PanelRuntimeStatus['state'] = 'stopped';
   private errorCode?: string;
   private closed = false;
+  private updating = false;
+  get closedState(): boolean { return this.closed; }
+  private lastConnectedAt?: string;
 
   constructor(private readonly configPath: string, options: PanelRuntimeOptions = {}) {
     this.load = options.load ?? loadPanelRuntimeSnapshot;
@@ -255,6 +293,8 @@ export class PanelRuntime {
     this.inspect = options.inspect ?? inspectPanelRuntime;
     this.shutdownTimeoutMs = options.shutdownTimeoutMs ?? 10000;
     if (!Number.isInteger(this.shutdownTimeoutMs) || this.shutdownTimeoutMs < 1 || this.shutdownTimeoutMs > 60000) throw fail('INVALID_ARGUMENT');
+    this.reconnectDelaysMs = [...(options.reconnectDelaysMs ?? [1000, 3000, 10000])];
+    if (this.reconnectDelaysMs.length > 3 || this.reconnectDelaysMs.some(delay => !Number.isInteger(delay) || delay < 1 || delay > 60000)) throw fail('INVALID_ARGUMENT');
   }
 
   private serialize<T>(operation: () => Promise<T>): Promise<T> {
@@ -265,23 +305,44 @@ export class PanelRuntime {
 
   async status(): Promise<PanelRuntimeStatus> {
     const owned = this.owned;
-    const base: PanelRuntimeStatus = { state: owned?.state ?? this.state, managed: Boolean(owned), connected: owned?.connected ?? false,
-      active_jobs: null, restart_required: false, ...(this.errorCode ? { error_code: this.errorCode } : {}),
-      ...(owned ? { phase: owned.phase, started_at: owned.startedAt, loaded_revision: owned.revision, transport: owned.config.server?.transport ?? 'stdio' } : {}) };
+    const base: PanelRuntimeStatus = { state: owned?.state ?? this.state, managed: Boolean(owned), connected: false,
+      connection_verified: false, configuration_status: 'unavailable', active_jobs: null, restart_required: false,
+      ...(this.errorCode ? { error_code: this.errorCode } : {}), ...(this.lastConnectedAt ? { last_connected_at: this.lastConnectedAt } : {}),
+      ...(owned ? { phase: owned.phase, started_at: owned.startedAt, loaded_revision: owned.revision, transport: owned.config.server?.transport ?? 'stdio',
+        ...(owned.reconnect ? { reconnect: { ...owned.reconnect } } : {}) } : {}) };
+    let latest: PanelRuntimeSnapshot | undefined;
     try {
-      const latest = await this.load(this.configPath);
-      if (!owned) base.transport = latest.config.server?.transport ?? 'stdio';
-      const inspection = await this.inspect(owned?.config ?? latest.config);
+      latest = await this.load(this.configPath);
+      base.configuration_status = owned && latest.revision !== owned.revision ? 'changed' : 'current';
+      base.restart_required = base.configuration_status === 'changed';
+    } catch (error) {
+      base.error_code = codeOf(error);
+      if (!owned) base.state = 'failed';
+    }
+    // An invalid disk edit does not invalidate the immutable configuration of
+    // an already-owned process. Recheck that process; never reuse its old green light.
+    const config = owned?.config ?? latest?.config;
+    if (!config) return base;
+    base.transport = config.server?.transport ?? 'stdio';
+    try {
+      const inspection = await this.inspect(config);
       // This observation started before the old run ended; use a fresh snapshot instead of reporting it as managed.
       if (owned !== this.owned) return this.status();
       base.active_jobs = inspection.activeJobs;
+      base.health_checked_at = new Date().toISOString();
+      base.connection_verified = typeof inspection.connected === 'boolean' && (!inspection.tunnel ||
+        tunnelStates.has(inspection.tunnel.state) && !unverifiedTunnelStates.has(inspection.tunnel.state));
+      if (inspection.tunnel) base.tunnel = publicTunnelHealth(inspection.tunnel);
       if (owned) {
         base.state = owned.state; base.phase = owned.phase;
-        base.restart_required = latest.revision !== owned.revision;
-        if (inspection.connected !== undefined && owned.state !== 'stopping') owned.connected = inspection.connected;
-        base.connected = owned.state === 'stopping' ? false : owned.connected;
+        owned.connected = base.connection_verified && inspection.connected === true && owned.state !== 'stopping' && !owned.reconnect;
+        owned.health = base.tunnel;
+        owned.healthObservedAt = Date.now();
+        base.connected = owned.connected;
+        if (base.connected) { owned.everConnected = true; owned.lastConnectedAt = base.health_checked_at; }
+        if (owned.reconnect) base.reconnect = { ...owned.reconnect };
       } else if (inspection.external) {
-        base.state = 'external'; base.connected = inspection.connected ?? false; base.needs_one_time_handoff = true;
+        base.state = 'external'; base.connected = base.connection_verified && inspection.connected === true; base.needs_one_time_handoff = true;
         delete base.error_code;
       } else if (base.state === 'external') {
         base.state = 'stopped'; this.state = 'stopped';
@@ -289,8 +350,12 @@ export class PanelRuntime {
       }
     } catch (error) {
       base.error_code = codeOf(error);
+      base.connection_verified = false; base.connected = false;
+      if (owned) { owned.connected = false; owned.health = undefined; owned.healthObservedAt = undefined; }
       if (!owned) base.state = 'failed';
     }
+    if (base.connected) this.lastConnectedAt = base.health_checked_at;
+    if (this.lastConnectedAt) base.last_connected_at = this.lastConnectedAt;
     return base;
   }
 
@@ -302,6 +367,7 @@ export class PanelRuntime {
     if (pending) return pending;
     const operation = this.serialize(async () => {
       if (this.closed) throw fail('PANEL_CLOSED');
+      if (this.updating) throw new AppError('UPDATE_IN_PROGRESS', 'An update is restarting the local service.');
       // An unrelated invalid edit must not prevent stopping the already-owned run with its original job configuration.
       if (input.action === 'stop' && this.owned && input.expected_revision === undefined) {
         await this.stopOwned();
@@ -323,7 +389,7 @@ export class PanelRuntime {
         await this.start(fresh);
       }
       return { ok: true as const, action: input.action, status: await this.status() };
-    }).catch(error => { throw fail(codeOf(error)); });
+    }).catch(error => { if (error instanceof AppError && error.code === 'UPDATE_IN_PROGRESS') throw error; throw fail(codeOf(error)); });
     this.pendingActions.set(key, operation);
     void operation.finally(() => { if (this.pendingActions.get(key) === operation) this.pendingActions.delete(key); }).catch(() => {});
     return operation;
@@ -333,6 +399,30 @@ export class PanelRuntime {
     if (expected !== undefined && expected !== actual) throw fail('CONFIG_CONFLICT');
   }
 
+  /** Hold service actions while an updater switches the installed runtime. */
+  pauseForUpdate(): Promise<boolean> {
+    return this.serialize(async () => {
+      if (this.closed) throw fail('PANEL_CLOSED');
+      if (this.updating) throw new AppError('UPDATE_IN_PROGRESS', 'An update is already in progress.');
+      const wasRunning = Boolean(this.owned);
+      if (wasRunning) await this.stopOwned();
+      else {
+        const latest = await this.load(this.configPath);
+        const inspection = await this.inspect(latest.config);
+        if (inspection.external) throw fail('PANEL_EXTERNAL_SERVICE');
+        if (inspection.activeJobs === null) throw fail('PANEL_JOBS_UNVERIFIED');
+        if (inspection.activeJobs > 0) throw fail('PANEL_JOBS_ACTIVE');
+      }
+      this.updating = true;
+      return wasRunning;
+    });
+  }
+
+  async resumeAfterUpdate(wasRunning: boolean): Promise<void> {
+    await this.serialize(async () => { this.updating = false; });
+    if (wasRunning) await this.action({ action: 'start' });
+  }
+
   private async requireNoExternal(config: AppConfig) {
     if ((await this.inspect(config)).external) { this.state = 'external'; throw fail('PANEL_EXTERNAL_SERVICE'); }
   }
@@ -340,17 +430,33 @@ export class PanelRuntime {
   private async start(snapshot: PanelRuntimeSnapshot) {
     await this.requireNoExternal(snapshot.config);
     const owned: OwnedRun = { config: structuredClone(snapshot.config), revision: snapshot.revision, controller: new AbortController(),
-      done: Promise.resolve(), state: 'starting', phase: 'checking', connected: false, startedAt: new Date().toISOString() };
+      done: Promise.resolve(), state: 'starting', phase: 'checking', connected: false, everConnected: false, recoveryAllowed: true, startedAt: new Date().toISOString() };
     this.owned = owned; this.state = 'starting'; this.errorCode = undefined;
     const progress = (event: TunnelProgressEvent) => {
       if (this.owned !== owned || owned.controller.signal.aborted) return;
       if (event.type === 'phase') {
         owned.phase = event.phase;
         if (event.phase === 'starting') owned.state = 'running';
-      } else owned.connected = event.status.connected === true;
+      } else {
+        owned.connected = event.status.connected === true;
+        owned.health = publicTunnelHealth(event.status);
+        owned.healthObservedAt = Date.now();
+        if (owned.connected) { owned.everConnected = true; owned.lastConnectedAt = new Date().toISOString(); this.lastConnectedAt = owned.lastConnectedAt; }
+      }
     };
-    owned.done = Promise.resolve().then(() => this.run(owned.config, { signal: owned.controller.signal, registerSignalHandlers: false,
-      expectedConfigRevision: owned.revision, onProgress: progress }))
+    owned.done = Promise.resolve().then(async () => {
+      let attempts = 0;
+      while (true) {
+        try {
+          await this.run(owned.config, { signal: owned.controller.signal, registerSignalHandlers: false,
+            expectedConfigRevision: owned.revision, onProgress: progress });
+          return; // A clean or user-signalled exit is never an automatic restart request.
+        } catch (error) {
+          if (!await this.prepareReconnect(owned, error, attempts)) throw error;
+          attempts++;
+        }
+      }
+    })
       .then(() => { if (this.owned === owned) { this.state = 'stopped'; this.errorCode = undefined; } })
       .catch(error => {
         if (this.owned !== owned) return;
@@ -360,10 +466,50 @@ export class PanelRuntime {
       }).finally(() => { if (this.owned === owned) this.owned = undefined; });
   }
 
+  private async prepareReconnect(owned: OwnedRun, error: unknown, attempt: number): Promise<boolean> {
+    // Leave network recovery to the official client while it is alive. A
+    // replacement is considered only after its owned run has fully exited.
+    if (codeOf(error) !== 'TUNNEL_EXITED' || owned.config.server?.transport !== 'stdio' || !owned.everConnected ||
+        this.closed || !owned.recoveryAllowed || owned.controller.signal.aborted || this.owned !== owned || attempt >= this.reconnectDelaysMs.length) return false;
+    // Unknown/authorization/rate-limit failures are not evidence of a safe
+    // transient disconnect. Do not restart on the strength of an old green light.
+    if (owned.health?.last_error_category !== 'network_timeout' || owned.health.state !== 'network_timeout' ||
+        owned.healthObservedAt === undefined || Date.now() - owned.healthObservedAt > 15000) return false;
+    const verify = async () => {
+      if (this.closed || !owned.recoveryAllowed || owned.controller.signal.aborted || this.owned !== owned) throw fail('TUNNEL_CANCELLED');
+      const latest = await this.load(this.configPath);
+      this.assertRevision(owned.revision, latest.revision);
+      const inspection = await this.inspect(owned.config);
+      if (inspection.external) throw fail('PANEL_EXTERNAL_SERVICE');
+      if (inspection.activeJobs === null) throw fail('PANEL_JOBS_UNVERIFIED');
+      if (inspection.activeJobs > 0) throw fail('PANEL_JOBS_ACTIVE');
+      if (inspection.connected === true || inspection.tunnel?.last_error_category === 'authentication_or_permission' ||
+          inspection.tunnel?.last_error_category === 'rate_limited') throw fail('PANEL_STATE_UNAVAILABLE');
+      if (this.closed || !owned.recoveryAllowed || owned.controller.signal.aborted || this.owned !== owned) throw fail('TUNNEL_CANCELLED');
+    };
+    await verify();
+    const delay = this.reconnectDelaysMs[attempt];
+    owned.connected = false; owned.state = 'starting'; owned.phase = 'checking';
+    owned.reconnect = { attempt: attempt + 1, max_attempts: this.reconnectDelaysMs.length, next_attempt_at: new Date(Date.now() + delay).toISOString() };
+    await new Promise<void>(resolve => {
+      const signal = owned.controller.signal;
+      const finish = () => { clearTimeout(timer); signal.removeEventListener('abort', finish); resolve(); };
+      const timer = setTimeout(finish, delay);
+      signal.addEventListener('abort', finish, { once: true });
+      if (signal.aborted) finish();
+    });
+    await verify();
+    owned.reconnect = undefined; owned.health = undefined; owned.healthObservedAt = undefined;
+    return true;
+  }
+
   private async stopOwned() {
     const owned = this.owned;
     if (!owned) return;
-    if (!owned.controller.signal.aborted) {
+    // A rejected stop (for example while a job is active) still expresses that
+    // this run must not be automatically replaced after it later exits.
+    owned.recoveryAllowed = false;
+    if (!owned.controller.signal.aborted && !owned.reconnect) {
       const inspection = await this.inspect(owned.config);
       if (this.owned !== owned) return;
       if (inspection.activeJobs === null) throw fail('PANEL_JOBS_UNVERIFIED');
@@ -371,6 +517,9 @@ export class PanelRuntime {
       owned.state = 'stopping'; owned.connected = false;
       owned.controller.abort();
     }
+    // No child is running during backoff, so cancellation need not signal a
+    // process or wait for jobs and can never start a replacement afterwards.
+    if (owned.reconnect && !owned.controller.signal.aborted) { owned.state = 'stopping'; owned.controller.abort(); }
     let timer: NodeJS.Timeout | undefined;
     try {
       await Promise.race([owned.done, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(fail('PANEL_STOP_TIMEOUT')), this.shutdownTimeoutMs); })]);

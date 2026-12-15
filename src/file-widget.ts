@@ -31,6 +31,7 @@ export const LEGACY_FILE_WIDGET_URIS = [
   'ui://webcodex/file-feasibility-0.16.0-preview.1.html', 'ui://webcodex/file-feasibility-0.16.0-preview.2.html', 'ui://webcodex/file-feasibility-0.16.0-preview.3.html',
   'ui://webcodex/file-feasibility-0.16.0-preview.4.html', 'ui://webcodex/file-feasibility-0.16.0-preview.5.html', 'ui://webcodex/file-feasibility-0.16.0-preview.6.html', 'ui://webcodex/file-feasibility-0.16.0-preview.7.html',
   'ui://webcodex/file-feasibility-0.16.0-preview.18.html',
+  'ui://webcodex/file-feasibility-0.16.0-preview.19.html', 'ui://webcodex/file-feasibility-0.16.0-preview.20.html', 'ui://webcodex/file-feasibility-0.16.0-preview.21.html',
 ] as const;
 export const FILE_WIDGET_MIME_TYPE = 'text/html;profile=mcp-app';
 
@@ -43,27 +44,29 @@ export function renderFileWidget(): string {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>WebCodex 原文件</title>
   <style>
-    :root { color-scheme: light dark; font-family: system-ui, sans-serif; font-size: 14px; }
-    body { margin: 0; padding: 18px; color: CanvasText; background: Canvas; }
-    main { max-width: 760px; margin: auto; }
-    h1 { margin: 0 0 8px; font-size: 19px; }
-    p { line-height: 1.6; margin: 8px 0; }
-    .muted { opacity: .75; }
-    dl { display: grid; grid-template-columns: 106px minmax(0, 1fr); gap: 8px 12px; }
-    dt { opacity: .75; } dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
-    fieldset { border: 1px solid color-mix(in srgb, CanvasText 20%, Canvas); border-radius: 10px; margin: 16px 0; padding: 14px; }
-    legend { padding: 0 6px; }
+    :root { color-scheme: light dark; font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; font-size: 13.5px; line-height: 1.55; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 14px; color: CanvasText; background: Canvas; }
+    main { max-width: 720px; margin: auto; }
+    h1 { margin: 0 0 10px; font-size: 16.5px; font-weight: 650; }
+    p { line-height: 1.55; margin: 8px 0; }
+    .muted { opacity: .7; font-size: 12px; }
+    dl { display: grid; grid-template-columns: 94px minmax(0, 1fr); gap: 7px 12px; margin: 0; font-size: 12.5px; }
+    dt { opacity: .66; } dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+    fieldset { border: 1px solid color-mix(in srgb, CanvasText 11%, Canvas); border-radius: 12px; margin: 13px 0; padding: 14px 16px; background: color-mix(in srgb, CanvasText 2%, Canvas); }
+    legend { padding: 0 7px; font-size: 12.5px; font-weight: 620; opacity: .88; }
     button, input { font: inherit; max-width: 100%; }
-    button { padding: 8px 12px; border-radius: 7px; cursor: pointer; }
-    button:disabled { cursor: default; opacity: .5; }
-    input[type="checkbox"] { margin: 0 7px 0 0; }
-    .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; }
-    #status { border-inline-start: 3px solid #5674d4; padding: 8px 12px; background: color-mix(in srgb, #5674d4 8%, Canvas); white-space: pre-wrap; overflow-wrap: anywhere; }
-    #status[data-state="failure"], #status[data-state="unavailable"] { border-color: #bb7233; }
-    #receipt { white-space: pre-wrap; overflow-wrap: anywhere; }
-    details { margin-top: 10px; } summary { cursor: pointer; padding: 5px 0; }
-    #compact-file { font-weight: 600; overflow-wrap: anywhere; }
-    @media (max-width: 420px) { body { padding: 12px; } dl { grid-template-columns: 82px minmax(0, 1fr); } }
+    button { height: 32px; padding: 0 13px; border: 1px solid color-mix(in srgb, CanvasText 18%, Canvas); border-radius: 8px; background: Canvas; color: CanvasText; cursor: pointer; font-size: 12.5px; font-weight: 540; transition: background-color .16s, border-color .16s; }
+    button:hover:not(:disabled) { background: color-mix(in srgb, #2563eb 8%, Canvas); border-color: color-mix(in srgb, #2563eb 45%, Canvas); }
+    button:disabled { cursor: not-allowed; opacity: .48; }
+    input[type="checkbox"] { margin: 0 6px 0 0; accent-color: #2563eb; }
+    .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+    #status { border-radius: 9px; border: 1px solid color-mix(in srgb, #2563eb 24%, Canvas); padding: 9px 13px; background: color-mix(in srgb, #2563eb 7%, Canvas); white-space: pre-wrap; overflow-wrap: anywhere; font-weight: 560; }
+    #status[data-state="failure"], #status[data-state="unavailable"] { border-color: color-mix(in srgb, #f43f5e 30%, Canvas); background: color-mix(in srgb, #f43f5e 8%, Canvas); }
+    #receipt { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
+    details { margin-top: 10px; } summary { cursor: pointer; padding: 5px 0; font-weight: 580; font-size: 13px; }
+    #compact-file { font-weight: 620; overflow-wrap: anywhere; margin: 4px 0; }
+    @media (max-width: 420px) { body { padding: 10px; } dl { grid-template-columns: 78px minmax(0, 1fr); } }
   </style>
 </head>
 <body>
@@ -72,8 +75,7 @@ export function renderFileWidget(): string {
   <p id="compact-file"></p>
   <p id="status" role="status" aria-live="polite" data-state="idle">请选择文件，或从 WebCodex 工具带入已授权的本地原文件。</p>
   <details id="details" open>
-  <summary>查看文件、设备与操作</summary>
-  <p class="muted">自动模式上传已授权的 MCP 原文件，并在宿主声明支持时尝试发送文件引用；GPT 能否读取正文仍需确认。从浏览器选择的文件始终由你手动上传。</p>
+  <summary>文件、设备与操作</summary>
   <fieldset>
     <legend>宿主能力</legend>
     <dl>
@@ -99,16 +101,16 @@ export function renderFileWidget(): string {
       <dt>大小</dt><dd id="size">—</dd>
       <dt>SHA-256</dt><dd id="digest">—</dd>
     </dl>
-    <label for="pick">或从当前浏览器所在设备选择原文件：</label>
+    <p><label for="pick">从本地选择原文件</label></p>
     <p><input id="pick" type="file"></p>
-    <p class="muted" id="policy">本机工作区原文件的有效上限将由服务返回。组件上传策略默认 100 MiB，宿主可能另有限制；上传策略不会扩大本机读取上限。</p>
-    <label><input id="library" type="checkbox">同时保存到 ChatGPT 文件库（是否支持以宿主结果为准）</label>
-    <div class="actions"><button type="button" id="upload" disabled>上传完整原文件</button><button type="button" id="send" disabled>发送给 GPT 读取</button><button type="button" id="compat-send" disabled>兼容性试发文件引用</button><button type="button" id="clear">清除所选文件 / 取消读取</button></div>
-    <p id="compat-status" class="muted">兼容性试发仅供手动验证未声明文件类型的宿主，不代表正式支持。每个上传回执最多试发一次。</p>
+    <p class="muted" id="policy">本机工作区原文件有效上限由服务返回；组件上传策略默认 100 MiB。</p>
+    <label><input id="library" type="checkbox">同时保存到 ChatGPT 文件库</label>
+    <div class="actions"><button type="button" id="upload" disabled>上传完整原文件</button><button type="button" id="send" disabled>发送给 GPT 读取</button><button type="button" id="compat-send" disabled>兼容性试发文件引用</button><button type="button" id="clear">清除 / 取消</button></div>
+    <p id="compat-status" class="muted">兼容性试发仅供验证未声明文件类型的宿主（每回执限一次）。</p>
   </fieldset>
   <p id="receipt"></p>
   <p id="sync-status" role="status" aria-live="polite">模型状态同步：等待上传结果。</p>
-  <p id="send-status" role="status" aria-live="polite">文件引用：等待上传。发送引用后仍需确认 GPT 能否读取原文件。</p>
+  <p id="send-status" role="status" aria-live="polite">文件引用：等待上传。</p>
   <p id="message-ack-shape" class="muted">宿主回执形态：尚未采集。</p>
   <p id="close-status"></p>
   </details>

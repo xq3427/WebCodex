@@ -11,7 +11,7 @@ export const FILE_SAVE_TOOLS = ['fs_save_file', 'fs_save_file_status', 'file_sav
 
 /** A host-authorized file reference is resolved privately, never transcribed as Base64. */
 export function registerFileSaveTools(server: McpServer, app: App) {
-  const resources = [FILE_SAVE_WIDGET_URI, 'ui://webcodex/file-save-0.16.0-preview.18.html'];
+  const resources = [FILE_SAVE_WIDGET_URI, 'ui://webcodex/file-save-0.16.0-preview.18.html', 'ui://webcodex/file-save-0.16.0-preview.19.html', 'ui://webcodex/file-save-0.16.0-preview.20.html', 'ui://webcodex/file-save-0.16.0-preview.21.html'];
   for (const [index, resourceUri] of resources.entries()) {
     server.registerResource(index === 0 ? 'file-save' : `file-save-legacy-${index}`, resourceUri, { mimeType: FILE_SAVE_WIDGET_MIME_TYPE }, async uri => ({ contents: [{
     uri: uri.toString(), mimeType: FILE_SAVE_WIDGET_MIME_TYPE, text: renderFileSaveWidget(), _meta: {

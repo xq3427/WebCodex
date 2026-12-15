@@ -319,3 +319,30 @@ test('local panel loads only the selected recorded job output and keeps it inert
   assert.equal(h.get('job-output').textContent, output); assert.equal(h.get('job-output').children.length, 0);
   assert.match(h.get('job-feedback').textContent, /开头部分/); assert.match(h.get('job-feedback').textContent, /当前作业状态请通过 MCP 查询/);
 });
+
+test('local panel uses the actual zero-call tunnel state and verifies only fresh current-instance observations', async () => {
+  let diagnostics: any = { enabled: true, available: true, current_instance_only: true, events: [] }; let failStatus = false;
+  let h!: ReturnType<typeof harness>;
+  h = harness({ fetch: (url, init) => {
+    if (url.pathname === '/api/status') { if (failStatus) throw new Error(SECRET); return reply(status({ tunnel: { state: 'connected_no_tool_calls', connected: true, mcp_ready: true, poll_fresh: true, successful_tool_calls: 0 }, diagnostics })); }
+    return h.defaultFetch(url, init);
+  } }); await h.settle();
+  assert.equal(h.get('tunnel-state').textContent, '隧道在线，等待 ChatGPT 首次调用');assert.equal(h.get('tunnel-health').textContent, '等待 ChatGPT 首次调用');
+  const before = h.requests.length; await h.get('copy-verification').trigger('click'); assert.equal(h.requests.length, before);assert.equal(h.copied.length, 1);
+  assert.match(h.copied[0], /不要读取文件内容、修改文件或运行命令/);
+  diagnostics.events = [{ method: 'tools/call', tool: 'system_status', outcome: 'responded', started_at: '2025-01-01T00:00:00Z' }]; await h.get('refresh').trigger('click');
+  assert.match(h.get('verification-status').textContent, /system_status：尚未观测/);
+  diagnostics.events = [{ method: 'tools/call', tool: 'workspace_list', outcome: 'rejected', error_code: 'READ_ONLY', started_at: new Date().toISOString() }]; await h.get('refresh').trigger('click');
+  assert.match(h.get('verification-status').textContent, /workspace_list：已拒绝.*READ_ONLY/); assert.doesNotMatch(h.get('verification-status').textContent, /成功/);
+  failStatus = true; await h.get('refresh').trigger('click'); assert.equal(h.get('tunnel-health').textContent, '检查失败，连接待确认');
+});
+
+test('local panel browses earlier job pages with the selected workspace and failure filter', async () => {
+  let h!: ReturnType<typeof harness>;
+  h = harness({ fetch: (url, init) => url.pathname === '/api/jobs' ? reply({ available: true, jobs: [], offset: Number(url.searchParams.get('offset')), next_offset: url.searchParams.get('offset') === '0' ? 100 : null }) : h.defaultFetch(url, init) });
+  await h.settle(); h.get('job-workspace').value = 'research'; await h.get('job-workspace').trigger('change');
+  h.get('job-status').value = 'failed'; await h.get('job-status').trigger('change');
+  await h.get('jobs-next').trigger('click'); let request = h.requests.at(-1)!.url;
+  assert.equal(request.pathname, '/api/jobs');assert.equal(request.searchParams.get('workspace_id'), 'research');assert.equal(request.searchParams.get('failed_only'), 'true');assert.equal(request.searchParams.get('offset'), '100');
+  await h.get('jobs-previous').trigger('click'); request = h.requests.at(-1)!.url;assert.equal(request.searchParams.get('offset'), '0');
+});

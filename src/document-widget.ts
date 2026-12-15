@@ -6,6 +6,7 @@ import { AppError } from './errors.js';
 export const DOCUMENT_WIDGET_URI = `ui://webcodex/document-${VERSION}.html`;
 export const LEGACY_DOCUMENT_WIDGET_URIS = ['ui://webcodex/document-0.15.0-preview.1.html', 'ui://webcodex/document-0.15.0-preview.2.html', 'ui://webcodex/document-0.15.0-preview.3.html', 'ui://webcodex/document-0.15.0-preview.4.html', 'ui://webcodex/document-0.15.0-preview.5.html', 'ui://webcodex/document-0.15.0-preview.6.html', 'ui://webcodex/document-0.15.0-preview.7.html', 'ui://webcodex/document-0.16.0-preview.1.html', 'ui://webcodex/document-0.16.0-preview.2.html', 'ui://webcodex/document-0.16.0-preview.3.html', 'ui://webcodex/document-0.16.0-preview.4.html', 'ui://webcodex/document-0.16.0-preview.5.html', 'ui://webcodex/document-0.16.0-preview.6.html', 'ui://webcodex/document-0.16.0-preview.7.html',
   'ui://webcodex/document-0.16.0-preview.18.html',
+  'ui://webcodex/document-0.16.0-preview.19.html', 'ui://webcodex/document-0.16.0-preview.20.html', 'ui://webcodex/document-0.16.0-preview.21.html',
 ] as const;
 export const DOCUMENT_WIDGET_MIME_TYPE = 'text/html;profile=mcp-app';
 export const DOCUMENT_WIDGET_MAX_BYTES = 5 * 1024 * 1024;
@@ -85,11 +86,11 @@ function renderCommittedHtml(bytes: Buffer): string {
   const runtime = bytes.toString('utf8').replace(/<\/script/gi, '<\\/script');
   const html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>WebCodex 文档读取</title><style>
-:root{color-scheme:light dark;font:14px system-ui,sans-serif}body{margin:0;padding:14px;background:Canvas;color:CanvasText}h1{font-size:16px;margin:0 0 8px}p{line-height:1.5;margin:7px 0;overflow-wrap:anywhere}.muted{font-size:12px;opacity:.75}#webcodex-document-status{border-inline-start:3px solid #5674d4;padding-inline-start:10px}#webcodex-document-status[data-state="failure"]{border-color:#bb7233}
+:root{color-scheme:light dark;font:13.5px/1.55 system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}*{box-sizing:border-box}body{margin:0;padding:12px;background:Canvas;color:CanvasText}main{max-width:600px;margin:auto;border:1px solid color-mix(in srgb,CanvasText 11%,Canvas);border-radius:12px;padding:16px 18px;box-shadow:0 2px 10px color-mix(in srgb,CanvasText 5%,transparent)}h1{font-size:15.5px;font-weight:650;margin:0 0 8px}p{line-height:1.55;margin:8px 0;overflow-wrap:anywhere}.muted{font-size:12px;opacity:.68}#webcodex-document-name{font-weight:600}#webcodex-document-status{border-radius:8px;border:1px solid color-mix(in srgb,#2563eb 24%,Canvas);padding:9px 12px;background:color-mix(in srgb,#2563eb 7%,Canvas);font-weight:560}#webcodex-document-status[data-state="ready"]{border-color:color-mix(in srgb,#10b981 30%,Canvas);background:color-mix(in srgb,#10b981 9%,Canvas)}#webcodex-document-status[data-state="failure"],#webcodex-document-status[data-state="expired"]{border-color:color-mix(in srgb,#f43f5e 30%,Canvas);background:color-mix(in srgb,#f43f5e 8%,Canvas)}
 </style></head><body><main><h1>WebCodex 文档读取</h1>
 <p id="webcodex-document-name"></p><p id="webcodex-document-status" data-state="waiting" role="status" aria-live="polite">正在连接文档读取组件…</p>
-<p class="muted">完整原文件在浏览器中校验后解析，正文经普通工具返回。当前支持 PDF 文本层；扫描件尚不提供 OCR。</p>
-<p class="muted">组件版本：${VERSION} · <span id="webcodex-document-bridge">正在初始化</span></p><p id="webcodex-document-diagnostics" class="muted"></p>
+<p class="muted">仅支持 PDF 文本层（不支持扫描件 OCR）。</p>
+<p class="muted">版本 ${VERSION} · <span id="webcodex-document-bridge">正在初始化</span></p><p id="webcodex-document-diagnostics" class="muted"></p>
 </main><script>${runtime}</script></body></html>`;
   if (Buffer.byteLength(html, 'utf8') > DOCUMENT_WIDGET_MAX_BYTES) throw new AppError('DOCUMENT_WIDGET_ASSET_INVALID', 'The bundled PDF component exceeds its fixed resource budget. Rebuild the matching release.');
   return html;

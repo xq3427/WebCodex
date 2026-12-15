@@ -2,6 +2,12 @@
 
 源码发布目标为公开仓库 [xq3427/WebCodex](https://github.com/xq3427/WebCodex)，npm 包名为 `webcodex-mcp`。源码、GitHub Release 和 npm 是独立发布步骤，完成各自上传后再报告已发布。
 
+## Windows 安装程序候选
+
+在具备 .NET Framework 4.8 和 Node.js ≥22.16 的 Windows 构建机上安装开发依赖，先执行 `npm run build`，成功后执行 `node scripts/package-windows.mjs --output release/preview22`，使用没有同名文件的目录。直接调用脚本可避免 PowerShell 中 npm 参数转发丢失 `--output`。命令会编译本机托盘和安装界面，将同批 ZIP 嵌入 `WebCodex-0.16.0-preview.22-setup.exe`，并保留 ZIP、tgz 和 `SHA256SUMS`。构建不会签名或上传。
+
+用 `npm run test:windows` 验证解包、隔离配置的安装与升级、托盘与面板启动和退出。发布前还应在全新 Windows 用户下实际检查图形安装、浏览器、开始菜单、登录启动和卸载后的清理。
+
 ## 发布前
 
 1. 运行类型检查、核心回归、仓库检查专项和 `npm run audit:repo`。
@@ -72,3 +78,11 @@ npm publish ./release/webcodex-mcp-<版本>.tgz --access public --tag next --reg
 - CI 与验收尚未完成时保留预览版标识。PDF 正文原型与自动原件回存分别记录宿主验收，不能用本地合成测试、工具列表或文件卡片替代真实正文或原字节保存结果。
 
 发布 release 前核对实际分发组件的许可证与校验材料；本机密钥和运行数据不进入任何发布产物。
+
+## XJB Windows 预览更新
+
+使用 npm run package:windows 构建同一版本的 setup.zip、setup.exe 和 tray.exe。签名清单列出这三个文件的大小、SHA-256、角色与相对发布路径。
+
+通过 scripts/publish-xjb-webcodex.py 在 XJB 上发布。脚本仅写入 /var/www/html/zhichi-updates/webcodex/，使用服务器专用 Ed25519 密钥签署原始 JSON 字节，校验文件后原子替换 preview.json。私钥保留在服务器用户的 .ssh 目录。发布版本和序号必须递增，已发布版本的文件不可替换。
+
+下载源为 https://xjb.202381.xyz/zhichi-updates/webcodex/preview.json 。npm run test:updates 在 Windows 隔离目录验证签名更新切换与失败恢复。旧版需要手动安装一次带更新入口的版本。

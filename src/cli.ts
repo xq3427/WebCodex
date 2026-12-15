@@ -31,12 +31,15 @@ import { disableActionsProbe } from './config-admin.js';
 import { createInterface } from 'node:readline/promises';
 import { setupConfiguration, userConfigPath } from './setup.js';
 import { installSetupTools } from './setup-tools.js';
+import { runToolRepair } from './repair.js';
+import { runDesktop } from './desktop.js';
 import { checkLocalAccess } from './local-access.js';
 
 const help=`WebCodex MCP ${VERSION} (Node >=22.16)
   setup  [--workspace PATH] [--config PATH] [--proxy URL] [--no-panel]
   init   [--workspace PATH] [--config PATH] [--no-tunnel]
   doctor [--config PATH]
+  repair [--apply] [--proxy URL] [--config PATH]
   diagnostics show [--config PATH]
   serve  [--config PATH] [--transport stdio|http]
   config show [--config PATH]
@@ -103,6 +106,7 @@ async function main() {
   const key = ['workspace', 'execution', 'access', 'config', 'codex', 'device', 'tunnel', 'diagnostics', 'actions-probe'].includes(command) ? command+' '+(action??'') : command;
   const commandOptions: Record<string, { count:number; options:string[] }> = {
     setup:{count:1,options:['workspace','proxy','no-panel']},
+    desktop:{count:1,options:[]},repair:{count:1,options:['apply','proxy']},
     init:{count:1,options:['workspace','no-tunnel']},doctor:{count:1,options:[]},serve:{count:1,options:['transport','expected-config-revision']},
     'config show':{count:2,options:[]},'workspace list':{count:2,options:[]},
     'diagnostics show':{count:2,options:[]},
@@ -211,6 +215,19 @@ async function main() {
   }
   if(key==='diagnostics show'){const config=await loadConfig(configPath,{workspaceDiagnostics:true});print({ok:true,...readMcpDiagnostics(config)});return;}
   if(key==='actions-probe disable'){print(await disableActionsProbe(configPath));return;}
+  if (command === 'desktop') {
+    if (!values.config || process.stdin.isTTY || process.stdout.isTTY) throw new AppError('CLI_ERROR', 'Use the WebCodex tray app to open the desktop dashboard.');
+    await runDesktop(await loadPanelViewConfig(configPath));
+    return;
+  }
+  if (command === 'repair') {
+    const result = await runToolRepair(await loadConfig(configPath, {workspaceDiagnostics:true}), {
+      apply: Boolean(values.apply), proxyUrl: values.proxy, onProgress: message => process.stderr.write('[WebCodex] ' + message + '\n'),
+    });
+    print(result);
+    if (!result.ok) process.exitCode = 1;
+    return;
+  }
   if(command==='panel'){
     const config=await loadPanelViewConfig(configPath);
     const port = values.port === undefined ? undefined : Number(values.port);

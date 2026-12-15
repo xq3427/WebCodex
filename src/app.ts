@@ -55,7 +55,7 @@ export class App {
   private closing?:Promise<void>;
   private readonly toolCalls = new Set<Promise<unknown>>();
   constructor(readonly config:AppConfig) {
-    this.store=new StateStore(config.stateDir,{expectedDeviceId:config.device?.id});
+    this.store=new StateStore(config.stateDir,{expectedDeviceId:config.device?.id,instanceId:this.instanceId});
     const serviceConfig: AppConfig = {...config,http:{...config.http,bearerToken:''},...(config.tunnel?{tunnel:{...config.tunnel,apiKey:''}}:{})};
     this.ctx={config:serviceConfig,store:this.store,paths:new WorkspacePaths(serviceConfig)};
     try {

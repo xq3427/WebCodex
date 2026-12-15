@@ -177,7 +177,7 @@ test('CLI reports observed startup connectivity without relaying client secrets 
     assert.match(result.err,/Checking local configuration/);
     assert.match(result.err,/Checking tunnel client compatibility/);
     assert.match(result.err,/Connected; local MCP is ready/);
-    assert.match(result.err,/No successful ChatGPT tool call has been observed yet/);
+    assert.match(result.err,/No ChatGPT tool response has been observed yet/);
     assert.match(result.err,/Keep this terminal open/);
     assert.match(result.err,/Tunnel stopped/);
     assert.equal((result.err.match(/Connected;/g)??[]).length,1);
@@ -243,7 +243,7 @@ test('default connect prints one private local panel link and keeps management a
     assert.equal(exited, false, 'Management should remain available when the tunnel has stopped.');
     assert.equal((await request('/api/config')).status, 200);
     for (const phrase of ['Checking local configuration', 'Checking tunnel client compatibility', 'Connected; local MCP is ready',
-      'No successful ChatGPT tool call has been observed yet', 'Keep this terminal open', 'Tunnel stopped']) {
+      'No ChatGPT tool response has been observed yet', 'Keep this terminal open', 'Tunnel stopped']) {
       assert.ok(stderr.includes(phrase), 'Expected safe startup progress: ' + phrase);
     }
     assert.equal((stderr.match(/^http:\/\/127\.0\.0\.1:\d+\/#token=[A-Za-z0-9_-]{43}\r?$/gm) ?? []).length, 1);
@@ -462,17 +462,21 @@ test('Node health reader uses bounded loopback probes, fresh polls and redacted 
   const f = await fixture();
   let stale = false;
   let redirect = false;
+  let rateLimited = false;
+  let reportedError = '';
   let requests = 0;
   const started = new Date().toISOString();
   const server = createServer((req, res) => {
     requests++;
     if (redirect) { res.writeHead(302, { location: 'http://example.invalid/private' }); res.end(); return; }
+    if (rateLimited && req.url === '/api/status') { res.writeHead(429, { 'retry-after': '30' }); res.end('synthetic-private-rate-limit-body'); return; }
     if (req.url === '/healthz') res.end('live');
     else if (req.url === '/readyz') res.end('ready');
     else if (req.url === '/api/status') res.end(JSON.stringify({
       started_at: started, control_plane_tunnel_id: f.config.tunnel!.id,
       control_plane_route: { route_mode: 'proxy', proxy_url: 'http://synthetic-user:synthetic-key@127.0.0.1:1234' },
       channels: [{ name: 'main', enabled: true, probe_status: 'ok' }],
+      error: reportedError,
     }));
     else res.end(`liveness 1\nreadiness 1\ncommands_poll_last_successful_timestamp_seconds ${Date.now() / 1000 - (stale ? 180 : 1)}\n` +
       'command_end_to_end_latency_milliseconds_count{latency_type="enqueue_to_response",request_method="tools/call",tunnel_service_status="200"} 3\n');
@@ -494,12 +498,26 @@ test('Node health reader uses bounded loopback probes, fresh polls and redacted 
     assert.ok(!JSON.stringify(status).includes(f.config.tunnel!.id));
     stale = true;
     assert.equal((await readTunnelStatus(f.config)).state, 'poll_not_fresh');
+    reportedError = 'HTTP 429 synthetic-private-client-error';
+    const reportedLimit = await readTunnelStatus(f.config);
+    assert.equal(reportedLimit.state, 'rate_limited'); assert.equal(reportedLimit.last_error_source, 'tunnel_client_status');
+    assert.equal(JSON.stringify(reportedLimit).includes('synthetic-private-client-error'), false);
+    reportedError = 'HTTP 401 and 429';
+    assert.equal((await readTunnelStatus(f.config)).state, 'authentication_or_permission');
+    reportedError = '';
+    stale = false; rateLimited = true;
+    const limited = await readTunnelStatus(f.config);
+    assert.equal(limited.state, 'rate_limited'); assert.equal(limited.last_error_category, 'rate_limited');
+    assert.equal(limited.last_error_source, 'local_health_endpoint'); assert.ok(limited.last_error_observed_at);
+    assert.equal(limited.retry_after_seconds, 30);
+    assert.equal(JSON.stringify(limited).includes('synthetic-private-rate-limit-body'), false);
+    rateLimited = false;
     redirect = true;
     assert.equal((await readTunnelStatus(f.config)).state, 'diagnostics_unavailable');
-    assert.equal(requests, 12);
+    assert.equal(requests, 24);
     await writeFile(health, 'http://example.invalid:1234');
     assert.equal((await readTunnelStatus(f.config)).state, 'unsafe_health_url');
-    assert.equal(requests, 12);
+    assert.equal(requests, 24);
     await assert.rejects(readTunnelStatus(f.config, { timeoutMs: 30001 }), { code: 'INVALID_ARGUMENT' });
   } finally { await new Promise<void>(resolve => server.close(() => resolve())); await f.clean(); }
 });

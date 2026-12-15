@@ -1,5 +1,6 @@
 node_modules/
 dist/
+.tmp-setup-build/
 .webcodex/
 *.local.json
 *.local.toml

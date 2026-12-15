@@ -1,6 +1,6 @@
 # 将 WebCodex 接入 ChatGPT 网页
 
-本指南对应 0.16.0-preview.19、配置 schema v2。主线使用 OpenAI 官方 Secure MCP Tunnel 连接本地 MCP。`connect` 默认同时启动本机配置控制中心，并输出带临时凭据的完整本机链接，可直接在页面管理本次连接。本地 PDF 文字层使用 document_open/document_read，生成文件自动回存使用 fs_save_file/status，均需分别通过实际宿主验收；不等同于自动上传为原生附件。
+本指南对应本地候选版 0.16.0-preview.20 和配置 schema v2。主线使用 OpenAI 官方 Secure MCP Tunnel 连接本地 MCP。`connect` 默认同时启动本机配置控制中心，并输出带临时凭据的完整本机链接，可直接在页面管理本次连接。本地 PDF 文字层使用 document_open/document_read，生成文件自动回存使用 fs_save_file/status，均需分别通过实际宿主验收；不等同于自动上传为原生附件。
 
 连接路径是本机出站 HTTPS → OpenAI 隧道 → 本机官方客户端 → stdio MCP。不需要自建公网入口；本机、网络、客户端及你配置的代理需要保持运行。
 
@@ -80,13 +80,15 @@ node dist/src/cli.js connect
 
 先发送：
 
-> 使用 WebCodex，实际调用 system_status 和 workspace_list。确认版本为 0.16.0-preview.19，报告目标设备和工作区；读取我指定工作区的一个已知文本文件。不要仅凭应用详情判断工具可调用。
+> 使用 WebCodex 调用 system_status 和 workspace_list，核实设备、版本、工作区和权限。不要读取文件内容、写入文件或运行命令。
 
 再在指定的可写临时目录测试创建和读回，检查实际内容与 SHA-256。新文件使用 `expected_sha256: null`；已有文件必须先读哈希，不能直接覆盖。写入还需要核实后的 `expected_device_id` 与稳定操作键。详见[文件工作流](file-workflow.md)。
 
-注册集合为 60 项，其中 8 项仅组件使用；版本、工具数量和简短验收指令由[工具导出自动生成](current-acceptance.md)。ChatGPT 当前对话可见列表可能不同；工具发现、MCP 响应、磁盘结果和网页显示应分别判断。
+版本、工具数量和简短验收指令由[工具导出自动生成](current-acceptance.md)。ChatGPT 当前对话可见列表可能不同；工具发现、MCP 响应、磁盘结果和网页显示应分别判断。
 
 ## 5. 排错
+
+配置读取失败时，面板会继续检查原有服务。无法重新验证健康状态时，界面会撤销此前的已连接标记。官方客户端仍在运行时由它处理网络恢复。面板只会对曾经连接、最近出现网络超时并异常退出的受管 stdio 客户端尝试恢复，最多三次，分别等待 1、3、10 秒。手动停止、配置变化、认证错误或限流会阻止恢复。不会重放文件写入或执行命令。
 
 在另一个终端使用同一配置查询：
 
@@ -99,6 +101,7 @@ node dist/src/cli.js diagnostics show
 | --- | --- |
 | disabled / client_unverified | 检查所选配置及客户端安装、路径和摘要 |
 | authentication_or_permission | 检查运行 key、组织与 ChatGPT workspace 授权 |
+| rate_limited | 本机健康检查或客户端诊断观察到 429。稍后重试，单凭网页上的 429 无法判断来源 |
 | network_timeout / poll_not_fresh | 检查本机出站网络与所配置的代理 |
 | mcp_not_ready / local_unhealthy | 检查构建、工作区、运行数据与服务占用 |
 | connected_no_tool_calls | 已有近期连接证据，尚未观察到工具响应；回到对话做实际调用 |

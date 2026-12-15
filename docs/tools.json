@@ -2,7 +2,7 @@
   "server": {
     "name": "webcodex-mcp",
     "title": "WebCodex · Example device",
-    "version": "0.16.0-preview.19"
+    "version": "0.16.0-preview.22"
   },
   "tools": [
     {
@@ -11942,13 +11942,13 @@
       },
       "_meta": {
         "ui": {
-          "resourceUri": "ui://webcodex/file-feasibility-0.16.0-preview.19.html",
+          "resourceUri": "ui://webcodex/file-feasibility-0.16.0-preview.22.html",
           "visibility": [
             "model",
             "app"
           ]
         },
-        "openai/outputTemplate": "ui://webcodex/file-feasibility-0.16.0-preview.19.html",
+        "openai/outputTemplate": "ui://webcodex/file-feasibility-0.16.0-preview.22.html",
         "openai/widgetAccessible": true,
         "openai/toolInvocation/invoking": "Preparing original file",
         "openai/toolInvocation/invoked": "Original file ready in component"
@@ -12236,13 +12236,13 @@
       },
       "_meta": {
         "ui": {
-          "resourceUri": "ui://webcodex/file-feasibility-0.16.0-preview.19.html",
+          "resourceUri": "ui://webcodex/file-feasibility-0.16.0-preview.22.html",
           "visibility": [
             "model",
             "app"
           ]
         },
-        "openai/outputTemplate": "ui://webcodex/file-feasibility-0.16.0-preview.19.html",
+        "openai/outputTemplate": "ui://webcodex/file-feasibility-0.16.0-preview.22.html",
         "openai/widgetAccessible": true,
         "openai/toolInvocation/invoking": "Preparing file upload check",
         "openai/toolInvocation/invoked": "Check upload support in the component"
@@ -12615,13 +12615,13 @@
       },
       "_meta": {
         "ui": {
-          "resourceUri": "ui://webcodex/reading-relay-0.16.0-preview.19.html",
+          "resourceUri": "ui://webcodex/reading-relay-0.16.0-preview.22.html",
           "visibility": [
             "model",
             "app"
           ]
         },
-        "openai/outputTemplate": "ui://webcodex/reading-relay-0.16.0-preview.19.html",
+        "openai/outputTemplate": "ui://webcodex/reading-relay-0.16.0-preview.22.html",
         "openai/widgetAccessible": true,
         "openai/toolInvocation/invoking": "Preparing content relay check",
         "openai/toolInvocation/invoked": "Component prepared; content not yet returned"
@@ -13135,13 +13135,13 @@
       },
       "_meta": {
         "ui": {
-          "resourceUri": "ui://webcodex/document-0.16.0-preview.19.html",
+          "resourceUri": "ui://webcodex/document-0.16.0-preview.22.html",
           "visibility": [
             "model",
             "app"
           ]
         },
-        "openai/outputTemplate": "ui://webcodex/document-0.16.0-preview.19.html",
+        "openai/outputTemplate": "ui://webcodex/document-0.16.0-preview.22.html",
         "openai/widgetAccessible": true,
         "openai/toolInvocation/invoking": "Preparing original PDF for reading",
         "openai/toolInvocation/invoked": "PDF prepared; page text pending"
@@ -14178,13 +14178,13 @@
       },
       "_meta": {
         "ui": {
-          "resourceUri": "ui://webcodex/file-save-0.16.0-preview.19.html",
+          "resourceUri": "ui://webcodex/file-save-0.16.0-preview.22.html",
           "visibility": [
             "model",
             "app"
           ]
         },
-        "openai/outputTemplate": "ui://webcodex/file-save-0.16.0-preview.19.html",
+        "openai/outputTemplate": "ui://webcodex/file-save-0.16.0-preview.22.html",
         "openai/widgetAccessible": true,
         "openai/fileParams": [
           "file"

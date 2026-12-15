@@ -60,7 +60,8 @@ export async function loadPanelViewConfig(configPath: string) {
 }
 
 /** No StateStore lease, migrations, stale-job recovery, or write-capable database is opened. */
-function readJobs(config: AppConfig, jobId?: string) {
+function readJobs(config: AppConfig, options: { jobId?: string; workspaceId?: string; offset?: number; failedOnly?: boolean } = {}) {
+  const { jobId, workspaceId, failedOnly = false, offset = 0 } = options;
   const empty = { available: false, read_only: true, recorded_state_only: true, jobs: [] as unknown[] };
   try {
     let current = path.parse(config.stateDir).root;
@@ -88,11 +89,12 @@ function readJobs(config: AppConfig, jobId?: string) {
           : db.prepare("SELECT * FROM webcodex_workspace_bindings WHERE canonical_root=? AND registration_kind='v1' LIMIT 1").get(root);
         if (binding?.canonical_root === root && binding.root_fingerprint === inspected.fingerprint) allowed.set(workspace.id, String(binding.binding_id));
       }
-      const rows = db.prepare('SELECT job_id,workspace_id,workspace_binding,executable_alias,status,created_at,started_at,ended_at,exit_code,output_bytes,output_truncated FROM webcodex_jobs ORDER BY created_at DESC LIMIT 100').all()
-        .filter(r => allowed.has(String(r.workspace_id)) && allowed.get(String(r.workspace_id)) === r.workspace_binding);
+      const columns = 'job_id,workspace_id,workspace_binding,executable_alias,status,created_at,started_at,ended_at,exit_code,output_bytes,output_truncated';
       if (jobId) {
-        const job = rows.find(row => row.job_id === jobId);
-        if (!job) return { ...empty, reason: 'JOB_NOT_FOUND' };
+        // Detail lookup must not depend on the current list page. Return the
+        // same response for absent jobs and jobs outside the current binding.
+        const job = db.prepare('SELECT ' + columns + ' FROM webcodex_jobs WHERE job_id=?').get(jobId);
+        if (!job || !allowed.has(String(job.workspace_id)) || allowed.get(String(job.workspace_id)) !== job.workspace_binding) return { ...empty, reason: 'JOB_NOT_FOUND' };
         // Preserve raw chunk boundaries while redacting, including the start/end
         // clipping boundary. Never insert presentation labels inside a secret.
         const chunks = db.prepare('SELECT substr(text,1,32768) AS text,length(text) AS original_length FROM webcodex_job_chunks WHERE job_id=? ORDER BY start_cursor ASC LIMIT 16').all(jobId);
@@ -115,7 +117,14 @@ function readJobs(config: AppConfig, jobId?: string) {
         return { available: true, read_only: true, recorded_state_only: true, job_id: jobId, text, partial: true,
           notice: 'Bounded initial recorded output; use MCP exec_poll for complete output and current job observation.' };
       }
-      return { ...empty, available: true, jobs: rows.map(r => ({
+      const bindings = [...allowed].filter(([id]) => !workspaceId || id === workspaceId);
+      if (!bindings.length) return { ...empty, available: true, offset, next_offset: null };
+      const visible = bindings.map(() => '(workspace_id=? AND workspace_binding=?)').join(' OR ');
+      const rows = db.prepare('SELECT ' + columns + ' FROM webcodex_jobs WHERE (' + visible + ')'
+        + (failedOnly ? " AND status IN ('failed','timed_out')" : '') + ' ORDER BY created_at DESC,job_id DESC LIMIT 101 OFFSET ?')
+        .all(...bindings.flatMap(([id, binding]) => [id, binding]), offset);
+      const hasMore = rows.length > 100;
+      return { ...empty, available: true, offset, next_offset: hasMore ? offset + 100 : null, jobs: rows.slice(0, 100).map(r => ({
         job_id: safeText(r.job_id, 100), workspace_id: safeText(r.workspace_id, 100), executable_alias: safeText(r.executable_alias, 100),
         status: safeText(r.status, 50), created_at: r.created_at, started_at: r.started_at, ended_at: r.ended_at,
         exit_code: r.exit_code, output_bytes: r.output_bytes, output_truncated: Boolean(r.output_truncated),
@@ -166,7 +175,7 @@ function body(req: IncomingMessage, limit = BODY_LIMIT): Promise<Record<string, 
   });
 }
 
-export async function startLocalPanel(inputConfig: AppConfig, options: { port?: number; reveal?: (directory: string) => Promise<void>; management?: { config: PanelConfigService; runtime: PanelRuntime }; onRuntimeAction?: (action: string, status: unknown) => void } = {}) {
+export async function startLocalPanel(inputConfig: AppConfig, options: { port?: number; reveal?: (directory: string) => Promise<void>; management?: { config: PanelConfigService; runtime: PanelRuntime; updates?: { status(): unknown; check(): Promise<unknown>; prepare(input:{version:string;sequence:number}):Promise<unknown>; cancel(version:string):Promise<unknown>; commit(version:string):Promise<unknown> } }; onRuntimeAction?: (action: string, status: unknown) => void } = {}) {
   let config = structuredClone(inputConfig);
   let workspaceBindings = new Map(config.workspaces.map(workspace => [workspace.id, inspectWorkspace(config, workspace).fingerprint ?? null]));
   bindWorkspaceRuntime(config, workspaceBindings);
@@ -196,7 +205,7 @@ export async function startLocalPanel(inputConfig: AppConfig, options: { port?: 
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new AppError('CONFIG_ERROR', 'Invalid local panel port.');
   let origin = '', active = 0, closing: Promise<void> | undefined;
   const legacyHtml = renderLocalPanel();
-  const html = options.management ? renderLocalAdmin() : legacyHtml;
+  const html = options.management ? renderLocalAdmin({ updates: Boolean(options.management?.updates) }) : legacyHtml;
   // Static asset hashes permit only this bundled code; no inline handlers, external scripts or CDN.
   const inlineHashes = [...(html + legacyHtml).matchAll(/<(script|style)\b[^>]*>([\s\S]*?)<\/\1>/g)].map(match => `'sha256-${createHash('sha256').update(match[2]).digest('base64')}'`).join(' ');
   const headers = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
@@ -279,7 +288,28 @@ export async function startLocalPanel(inputConfig: AppConfig, options: { port?: 
       if (options.management && !url.search) {
         const management = options.management;
         if (req.method === 'GET' && url.pathname === '/api/config') { send(res, 200, await management.config.read()); return; }
-        if (req.method === 'GET' && url.pathname === '/api/runtime') { send(res, 200, await management.runtime.status()); return; }
+        if (req.method === 'GET' && url.pathname === '/api/runtime') {
+          const runtime = await management.runtime.status();
+          let diagnostics: ReturnType<typeof readMcpDiagnostics> | { enabled: boolean; available: boolean; events: never[] };
+          try { diagnostics = readMcpDiagnostics(await loadConfig(config.configPath), 100, { currentInstanceOnly: true }); }
+          catch { diagnostics = { enabled: true, available: false, events: [] }; }
+          send(res, 200, { ...runtime, diagnostics }); return;
+        }
+        if (management.updates && req.method === 'GET' && url.pathname === '/api/updates/check') { send(res, 200, await management.updates.check()); return; }
+        if (management.updates && req.method === 'GET' && url.pathname === '/api/updates/status') { send(res, 200, management.updates.status()); return; }
+        if (management.updates && req.method === 'POST' && ['/api/updates/prepare','/api/updates/cancel','/api/updates/commit'].includes(url.pathname)) {
+          if (originPort === null || req.headers['sec-fetch-site'] !== undefined && !['same-origin', 'same-site', 'none'].includes(req.headers['sec-fetch-site'])) { fail(403, 'REQUEST_ORIGIN_DENIED'); return; }
+          if (!/^application\/json(?:;\s*charset=utf-8)?$/i.test(req.headers['content-type'] ?? '') || req.headers['content-encoding'] !== undefined) { fail(415, 'JSON_REQUIRED'); return; }
+          if (Number(req.headers['content-length'] ?? 0) > 4096) { fail(413, 'REQUEST_TOO_LARGE'); return; }
+          const input = await body(req, 4096);
+          if (url.pathname === '/api/updates/prepare') {
+            if (Object.keys(input).some(key => !['version','sequence'].includes(key)) || typeof input.version !== 'string' || !Number.isSafeInteger(input.sequence)) throw new AppError('INVALID_ARGUMENT', '请选择要准备安装的更新。');
+            send(res, 200, await management.updates.prepare(input as {version:string;sequence:number})); return;
+          }
+          if (Object.keys(input).some(key => key !== 'version') || typeof input.version !== 'string') throw new AppError('INVALID_ARGUMENT', '更新版本无效。');
+          const result = url.pathname === '/api/updates/cancel' ? await management.updates.cancel(input.version) : await management.updates.commit(input.version);
+          send(res, 200, result); return;
+        }
         if (req.method === 'POST' && ['/api/config/validate', '/api/config/save', '/api/runtime', '/api/access-check'].includes(url.pathname)) {
           // Administrative writes require an explicit same-origin browser request,
           // in addition to the private per-panel bearer token. No CORS support.
@@ -319,7 +349,7 @@ export async function startLocalPanel(inputConfig: AppConfig, options: { port?: 
         send(res, 200, { version: VERSION, device: view.config.device ?? { id: null, name: 'Local device' }, config_path: view.config.configPath,
           observed_at: new Date().toISOString(), execution_mode: view.config.execution.mode, settings_snapshot: options.management ? 'saved_local_config_not_running_service' : 'restart_panel_after_config_changes',
           workspaces: view.config.workspaces.map(w => ({ workspace_id: w.id, name: w.name, root: w.root, read_only: w.readOnly, enabled: w.enabled !== false, ...workspaceHealth(view.config, w) })),
-          tunnel, jobs: readJobs(view.config), diagnostics: readMcpDiagnostics(view.config, 12),
+          tunnel, jobs: readJobs(view.config), diagnostics: readMcpDiagnostics(view.config, 100, { currentInstanceOnly: true }),
           codex: { enabled: view.config.codexSessions.enabled, home: view.config.codexSessions.home, read_only: true },
           original_files: { method: 'chatgpt_native_attachment', automatic_upload: false, model_access: 'unverified' } }); return;
       }
@@ -353,7 +383,15 @@ export async function startLocalPanel(inputConfig: AppConfig, options: { port?: 
       if (req.method === 'GET' && url.pathname === '/api/job-output') {
         const input = query();
         if (Object.keys(input).length !== 1 || !/^[0-9a-f-]{36}$/i.test(input.job_id ?? '')) throw new AppError('INVALID_ARGUMENT', 'Select a job.');
-        send(res, 200, readJobs(view.config, input.job_id)); return;
+        send(res, 200, readJobs(view.config, { jobId: input.job_id })); return;
+      }
+      if (req.method === 'GET' && url.pathname === '/api/jobs') {
+        const input = query();
+        if (Object.keys(input).some(key => !['workspace_id', 'offset', 'failed_only'].includes(key))
+          || input.workspace_id !== undefined && (!input.workspace_id || input.workspace_id.length > 100)
+          || input.offset !== undefined && !/^(?:0|[1-9][0-9]{0,6})$/.test(input.offset)
+          || input.failed_only !== undefined && !['true', 'false'].includes(input.failed_only)) throw new AppError('INVALID_ARGUMENT', 'Select a job page.');
+        send(res, 200, readJobs(view.config, { workspaceId: input.workspace_id, offset: Number(input.offset ?? 0), failedOnly: input.failed_only === 'true' })); return;
       }
       if (req.method === 'POST' && ['/api/file-info', '/api/reveal'].includes(url.pathname) && !url.search) {
         if (!/^application\/json(?:;\s*charset=utf-8)?$/i.test(req.headers['content-type'] ?? '') || req.headers['content-encoding'] !== undefined) { fail(415, 'JSON_REQUIRED'); return; }
@@ -368,7 +406,7 @@ export async function startLocalPanel(inputConfig: AppConfig, options: { port?: 
       fail(404, 'NOT_FOUND');
     } catch (error) {
       const code = safeCode(error);
-      const status = code === 'REQUEST_TOO_LARGE' ? 413 : code === 'REQUEST_TIMEOUT' ? 408 : code === 'INVALID_ARGUMENT' ? 400 : ['CONFIG_CONFLICT','CONFIG_LOCKED','CONFIG_EDIT_BUSY','PANEL_RUNTIME_BUSY','PANEL_JOBS_ACTIVE'].includes(code) ? 409 : 422;
+      const status = code === 'REQUEST_TOO_LARGE' ? 413 : code === 'REQUEST_TIMEOUT' ? 408 : code === 'INVALID_ARGUMENT' ? 400 : ['CONFIG_CONFLICT','CONFIG_LOCKED','CONFIG_EDIT_BUSY','PANEL_RUNTIME_BUSY','PANEL_JOBS_ACTIVE','PANEL_JOBS_UNVERIFIED','UPDATE_ALREADY_PREPARED','UPDATE_NOT_PREPARED'].includes(code) ? 409 : 422;
       const details = error instanceof AppError ? safePanelDetails(error.details) : undefined;
       send(res, status, { ok: false, error: { code, ...details } });
     }

@@ -32,8 +32,8 @@ export function createTunnelProgressReporter(write: (line: string) => void): Tun
         const calls = status.state === 'connected_tools_called' &&
           typeof status.successful_tool_calls === 'number' && Number.isFinite(status.successful_tool_calls) && status.successful_tool_calls > 0;
         emit(calls ? 'connected:called' : 'connected:waiting', calls
-          ? 'Connected; a ChatGPT tool call has completed successfully. Keep this terminal open; Ctrl+C stops the tunnel.'
-          : 'Connected; local MCP is ready and OpenAI polling is current. No successful ChatGPT tool call has been observed yet. Keep this terminal open; Ctrl+C stops the tunnel.');
+          ? 'Connected; a ChatGPT tool response was observed (HTTP 200). This does not confirm that the tool operation succeeded. Keep this terminal open; Ctrl+C stops the tunnel.'
+          : 'Connected; local MCP is ready and OpenAI polling is current. No ChatGPT tool response has been observed yet. Keep this terminal open; Ctrl+C stops the tunnel.');
         return;
       }
       switch (status.state) {
@@ -42,6 +42,9 @@ export function createTunnelProgressReporter(write: (line: string) => void): Tun
           return;
         case 'network_timeout':
           emit('status:network', 'OpenAI connectivity timed out. Check the network and the proxy setting in the configuration; the client may retry.');
+          return;
+        case 'rate_limited':
+          emit('status:rate', 'A local tunnel health observation reported rate limiting (HTTP 429). This does not identify the source of a ChatGPT connection error. Wait before checking again; the official client controls connection retries.');
           return;
         case 'poll_not_fresh':
           emit('status:poll', 'Waiting for successful OpenAI polling. Check the network and proxy if this persists.');

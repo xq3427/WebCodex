@@ -18,7 +18,7 @@ export class StateStore implements Store {
   private lease?: DatabaseSync;
   private inFlight = new Map<string, Promise<unknown>>();
   private closed = false;
-  constructor(stateDir: string, options: { expectedDeviceId?: string } = {}) {
+  constructor(stateDir: string, options: { expectedDeviceId?: string; instanceId?: string } = {}) {
     mkdirSync(stateDir,{recursive:true});
     if (lstatSync(stateDir).isSymbolicLink()) throw new AppError('CONFIG_ERROR','State directory may not be a link.');
     this.lockPath = path.join(stateDir,'daemon.lock');
@@ -27,7 +27,7 @@ export class StateStore implements Store {
     try { this.lease=new DatabaseSync(path.join(stateDir,'owner.sqlite'));this.lease.exec('PRAGMA busy_timeout=0; BEGIN EXCLUSIVE;'); }
     catch { this.lease?.close();this.lease=undefined;throw new AppError('STATE_LOCKED','Another daemon owns this state directory, or its lock cannot be acquired.'); }
     try {
-      writeFileSync(this.lockPath,JSON.stringify({pid:process.pid,owner:this.owner}),{mode:0o600});
+      writeFileSync(this.lockPath,JSON.stringify({pid:process.pid,owner:this.owner,...(options.instanceId ? {instance_id:options.instanceId} : {})}),{mode:0o600});
       this.db = new DatabaseSync(path.join(stateDir,'webcodex.sqlite'));
       if(options.expectedDeviceId && this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='webcodex_state_identity'").get()) {
         const saved=this.db.prepare('SELECT device_id FROM webcodex_state_identity WHERE singleton=1').get();

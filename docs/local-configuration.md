@@ -1,4 +1,4 @@
-# 本机统一配置（0.16.0-preview.19）
+# 本机统一配置（0.16.0-preview.20 本地候选）
 
 每台设备维护一份配置，包含 API key、官方隧道、代理、设备身份、项目目录、Codex home、程序路径、本地面板端口和运行限额。新安装默认 `.webcodex/config.toml`；JSON 使用相同 schema v2。公开模板见 [config.example.toml](../examples/config.example.toml)。真实配置及备份包含凭据，应留在本机；CLI 生成和编辑的 v2 文件会限制文件权限。
 
@@ -177,7 +177,7 @@ ttlMs = 900000
 
 ### 原文件组件自动与手动模式
 
-以下设置仅为保留的 `fs_open_file / file_widget_probe` 显式诊断流程提供兼容，不是正常阅读文档的必配项，也不控制本地面板、ChatGPT 原生附件或 `fs_save_file / fs_import_file` 回存流程。当前共 65 个注册工具，包含 55 个常规工具和 10 个组件私有工具；PDF 正文原型不使用这里的手动/自动上传设置。
+以下设置仅为保留的 `fs_open_file / file_widget_probe` 显式诊断流程提供兼容，不是正常阅读文档的必配项，也不控制本地面板、ChatGPT 原生附件或 `fs_save_file / fs_import_file` 回存流程。注册工具与组件私有工具数量见[当前验收入口](current-acceptance.md)。PDF 正文原型不使用这里的手动/自动上传设置。
 
 ```toml
 [fileWidget]

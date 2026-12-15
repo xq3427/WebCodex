@@ -9,7 +9,9 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { deflateRawSync, gzipSync } from 'node:zlib';
-import { installSetupTools, type SetupToolsDependencies } from '../src/setup-tools.js';
+import { installSetupTools, installManagedSetupTool, inspectManagedSetupToolState, type SetupToolsDependencies } from '../src/setup-tools.js';
+import { runToolRepair } from '../src/repair.js';
+import { defaultUnifiedConfig, validateConfig } from '../src/config.js';
 import { AppError } from '../src/errors.js';
 import { setupReleaseCatalog } from '../src/setup-catalog.js';
 
@@ -86,7 +88,9 @@ async function fixture(t: test.TestContext, options: FixtureOptions = {}) {
         ? `SHA256 hash of ${name}:\r\n${hash(archive)}\r\nCertUtil: -hashfile command completed successfully.\r\n`
         : lines.join('\n') + '\n'));
     }
-    responses.set(`https://api.github.com/repos/${repo}/releases/latest`, Buffer.from(JSON.stringify({ tag_name: version, html_url: `https://github.com/${repo}/releases/tag/${version}`, draft: false, prerelease: false, assets })));
+    const metadata = Buffer.from(JSON.stringify({ tag_name: version, html_url: `https://github.com/${repo}/releases/tag/${version}`, draft: false, prerelease: false, assets }));
+    responses.set(`https://api.github.com/repos/${repo}/releases/latest`, metadata);
+    responses.set(`https://api.github.com/repos/${repo}/releases/tags/${version}`, metadata);
   }
   const deps: SetupToolsDependencies = {
     platform, arch, env: { PATH: systemDir },
@@ -436,4 +440,138 @@ test('setup recovers a verified dead owner after a real interrupted download pro
   assert.equal(owner.pid, child.pid); child.kill(); await exit;
   const result = await installSetupTools(f.options, f.deps);
   assert.ok(result.tunnelPath); assert.deepEqual(await readdir(f.toolsDir), ['tunnel-client']);
+});
+
+test('managed repair restores a missing tunnel executable from its verified retained archive at the same path', async t => {
+  const f = await fixture(t);
+  const setup = await installSetupTools(f.options, f.deps), executable = setup.tunnelPath;
+  const initialDownloads = f.calls.length;
+  const original = await readFile(executable);
+  const root = path.join(f.toolsDir, 'tunnel-client');
+  const recordBytes = await readFile(path.join(root, 'install.json'));
+  await rm(executable);
+  const state = await inspectManagedSetupToolState(f.toolsDir, 'tunnel', f.deps);
+  assert.ok(state);
+  assert.deepEqual(state.missingFiles, [executable]);
+  assert.equal(state.record.executable, executable);
+  assert.equal(f.calls.length, initialDownloads, 'Only first-run release downloads have occurred.');
+  const repaired = await installManagedSetupTool('tunnel', f.options, f.deps, state.record.version, executable);
+  assert.equal(repaired.executable, executable);
+  assert.deepEqual(await readFile(executable), original);
+  assert.deepEqual(await readFile(path.join(root, 'install.json')), recordBytes);
+  assert.equal((await inspectManagedSetupToolState(f.toolsDir, 'tunnel', f.deps))?.missingFiles.length, 0);
+  assert.equal(f.calls.length, initialDownloads, 'Restoration uses the retained archive without a network request.');
+});
+
+test('single-tool installation refuses unknown directories and malformed managed records', async t => {
+  for (const state of ['unknown', 'corrupt'] as const) {
+    const f = await fixture(t), root = path.join(f.toolsDir, 'tunnel-client');
+    await mkdir(root, { recursive: true });
+    const personal = path.join(root, 'personal.txt');
+    if (state === 'unknown') await writeFile(personal, 'untouched');
+    else await writeFile(path.join(root, 'install.json'), '{broken');
+    await assert.rejects(installManagedSetupTool('tunnel', f.options, f.deps), { code: 'SETUP_INSTALL_CONFLICT' });
+    assert.equal(f.calls.length, 0);
+    if (state === 'unknown') assert.equal(await readFile(personal, 'utf8'), 'untouched');
+    else assert.equal(await readFile(path.join(root, 'install.json'), 'utf8'), '{broken');
+  }
+});
+
+async function repairFixture(t: test.TestContext) {
+  const f = await fixture(t, { missingGit: true, missingRg: true });
+  const installed = await installSetupTools(f.options, f.deps);
+  const configPath = path.join(f.root, 'config.json');
+  const raw = { ...defaultUnifiedConfig(f.root, configPath), toolsDir: f.toolsDir, nodePath: process.execPath, gitPath: installed.gitPath, rgPath: installed.rgPath };
+  const configBytes = JSON.stringify(raw, null, 2) + String.fromCharCode(10);
+  await writeFile(configPath, configBytes);
+  const config = await validateConfig(raw, configPath);
+  const probe = f.deps.probe!;
+  const deps = { ...f.deps, probe: async (file: string) => file === process.execPath ? process.version : probe(file) };
+  f.calls.length = 0;
+  return { ...f, installed, configPath, configBytes, config, deps };
+}
+
+test('tool repair restores missing recorded files from the verified archive and check mode performs no writes', async t => {
+  const f = await repairFixture(t);
+  const root = path.join(f.toolsDir, 'git'), recordPath = path.join(root, 'install.json');
+  const recordBytes = await readFile(recordPath);
+  const record = JSON.parse(recordBytes.toString()) as { files: { path: string }[] };
+  const supporting = path.join(root, record.files.find(entry => entry.path.endsWith('runtime.dll'))!.path);
+  const executableBytes = await readFile(f.installed.gitPath), supportingBytes = await readFile(supporting);
+  await rm(f.installed.gitPath); await rm(supporting);
+  const checked = await runToolRepair(f.config, { apply: false }, f.deps);
+  assert.equal(checked.ok, false);
+  assert.equal(checked.tools.find(tool => tool.tool === 'git')?.status, 'missing');
+  assert.equal(f.calls.length, 0);
+  await assert.rejects(readFile(f.installed.gitPath), { code: 'ENOENT' });
+  assert.equal(await readFile(f.configPath, 'utf8'), f.configBytes);
+  const applied = await runToolRepair(f.config, { apply: true }, f.deps);
+  assert.equal(applied.ok, true, JSON.stringify(applied));
+  assert.equal(applied.tools.find(tool => tool.tool === 'git')?.status, 'repaired');
+  assert.deepEqual(await readFile(f.installed.gitPath), executableBytes);
+  assert.deepEqual(await readFile(supporting), supportingBytes);
+  assert.deepEqual(await readFile(recordPath), recordBytes);
+  assert.equal(await readFile(f.configPath, 'utf8'), f.configBytes);
+  assert.equal(f.calls.length, 0);
+  const again = await runToolRepair(f.config, { apply: true }, f.deps);
+  assert.equal(again.ok, true);
+  assert.ok(again.tools.every(tool => tool.status === 'available'));
+});
+
+test('tool repair restores a deleted managed directory at its configured version and path', async t => {
+  const f = await repairFixture(t), bytes = await readFile(f.installed.rgPath);
+  await rm(path.join(f.toolsDir, 'ripgrep'), { recursive: true });
+  const result = await runToolRepair(f.config, { apply: true }, f.deps);
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.equal(result.tools.find(tool => tool.tool === 'rg')?.path, f.installed.rgPath);
+  assert.deepEqual(await readFile(f.installed.rgPath), bytes);
+  assert.ok(f.calls.includes('https://api.github.com/repos/BurntSushi/ripgrep/releases/tags/15.2.0'));
+  assert.ok(!f.calls.some(url => url.endsWith('/releases/latest')));
+  assert.equal(await readFile(f.configPath, 'utf8'), f.configBytes);
+});
+
+test('tool repair blocks damaged records and modified support files without replacing them', async t => {
+  for (const state of ['manifest', 'supporting', 'unknown'] as const) {
+    const f = await repairFixture(t), root = path.join(f.toolsDir, 'git'), recordPath = path.join(root, 'install.json');
+    let changedPath = recordPath, changedBytes = '{broken';
+    if (state === 'manifest') await writeFile(recordPath, changedBytes);
+    else if (state === 'unknown') {
+      await rm(root, { recursive: true }); await mkdir(root);
+      changedPath = path.join(root, 'personal.txt'); changedBytes = 'preserve'; await writeFile(changedPath, changedBytes);
+    } else {
+      const record = JSON.parse(await readFile(recordPath, 'utf8')) as { files: { path: string }[] };
+      changedPath = path.join(root, record.files.find(entry => entry.path.endsWith('runtime.dll'))!.path);
+      changedBytes = 'modified support file'; await writeFile(changedPath, changedBytes);
+      await rm(f.installed.gitPath);
+    }
+    const result = await runToolRepair(f.config, { apply: true }, f.deps);
+    assert.equal(result.ok, false);
+    assert.equal(result.tools.find(tool => tool.tool === 'git')?.status, 'blocked', JSON.stringify(result));
+    assert.equal(f.calls.length, 0);
+    assert.equal(await readFile(changedPath, 'utf8'), changedBytes);
+    assert.equal(await readFile(f.configPath, 'utf8'), f.configBytes);
+  }
+});
+
+test('tool repair download failure preserves the config and permits an explicit retry', async t => {
+  const f = await repairFixture(t);
+  await rm(path.join(f.toolsDir, 'ripgrep'), { recursive: true });
+  const failed = await runToolRepair(f.config, { apply: true }, { ...f.deps, download: async () => { throw new AppError('SETUP_DOWNLOAD_FAILED', 'Synthetic interruption'); } });
+  assert.equal(failed.ok, false);
+  assert.equal(failed.tools.find(tool => tool.tool === 'rg')?.status, 'failed');
+  assert.equal(await readFile(f.configPath, 'utf8'), f.configBytes);
+  await assert.rejects(readFile(f.installed.rgPath), { code: 'ENOENT' });
+  assert.equal((await runToolRepair(f.config, { apply: true }, f.deps)).ok, true);
+  assert.equal(await readFile(f.configPath, 'utf8'), f.configBytes);
+});
+
+test('single-tool repair keeps a live setup lock and refuses a changed configured path', async t => {
+  const f = await fixture(t);
+  await mkdir(path.join(f.toolsDir, '.setup.lock'), { recursive: true });
+  await assert.rejects(installManagedSetupTool('tunnel', f.options, f.deps), { code: 'SETUP_ALREADY_RUNNING' });
+  assert.equal(f.calls.length, 0);
+  await rm(path.join(f.toolsDir, '.setup.lock'), { recursive: true });
+  const expected = path.join(f.toolsDir, 'tunnel-client', 'v0.0.14-win32-x64', 'bin', 'different', 'tunnel-client.exe');
+  await assert.rejects(installManagedSetupTool('tunnel', f.options, f.deps, 'v0.0.14', expected), { code: 'SETUP_REPAIR_PATH_INVALID' });
+  assert.deepEqual(await readdir(f.toolsDir), []);
 });

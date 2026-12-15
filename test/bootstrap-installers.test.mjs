@@ -96,6 +96,10 @@ if(args[0]==='setup'&&process.env.TEST_FAIL_SETUP_VERSION==='${version}'){
   console.error('Synthetic setup failed');
   process.exit(23);
 }
+if(args[0]==='setup'&&fs.existsSync(config)&&fs.readFileSync(config,'utf8').includes('synthetic_invalid_config')){
+  console.error('Synthetic configuration is invalid');
+  process.exit(24);
+}
 if(args[0]==='setup'&&!fs.existsSync(config))fs.writeFileSync(config,'synthetic_config = true\\n');
 fs.writeFileSync(path.join(path.dirname(config),'last-call.json'),JSON.stringify(args));
 console.log('Synthetic installer CLI completed');
@@ -520,4 +524,128 @@ test('two existing config formats require explicit selection before application 
   ]);
   assert.equal(await readFile(json, 'utf8'), jsonBytes);
   assert.equal(await readFile(toml, 'utf8'), tomlBytes);
+  const repeat = f.invoke();
+  assert.equal(repeat.status, 0, repeat.stdout + repeat.stderr);
+  assert.equal(JSON.parse(await readFile(path.join(f.installDir, 'last-call.json'), 'utf8'))[4], json, 'A successful explicit selection resolves future ambiguity.');
+});
+
+const selectionFilename = '.webcodex-config-path';
+const configFlag = windows ? '-Config' : '--config';
+const launcherNames = windows ? ['webcodex.ps1', 'start-webcodex.cmd'] : ['webcodex'];
+const selectionBytes = config => `webcodex-config-path-v1\n${config}\n`;
+const launcherBytes = f => Promise.all(launcherNames.map(name => readFile(path.join(f.installDir, name))));
+
+for (const format of ['json', 'toml']) {
+  test(`external ${format.toUpperCase()} selection survives a repeat, upgrade and explicit switch`, { timeout: 180_000 }, async t => {
+    const f = await fixture(t, '0.0.0-install-test.10');
+    const config = path.join(f.temporary, `external config 中文's.${format}`);
+    const bytes = format === 'json' ? '{"deviceId":"same-device","token":"synthetic-private-token"}\n' : 'device_id = "same-device"\ntoken = "synthetic-private-token"\n';
+    await writeFile(config, bytes);
+    const first = f.invoke(f.installDir, { extraArgs: [configFlag, path.relative(f.temporary, config)] });
+    assert.equal(first.status, 0, first.stdout + first.stderr);
+    const record = path.join(f.installDir, selectionFilename);
+    assert.equal(await readFile(record, 'utf8'), selectionBytes(config));
+    const repeat = f.invoke();
+    assert.equal(repeat.status, 0, repeat.stdout + repeat.stderr);
+    const next = await fixture(t, '0.0.0-install-test.11');
+    const upgrade = next.invoke(f.installDir);
+    assert.equal(upgrade.status, 0, upgrade.stdout + upgrade.stderr);
+    assert.deepEqual(JSON.parse(await readFile(path.join(f.temporary, 'last-call.json'), 'utf8')), [
+      'setup', '--workspace', next.workspace, '--config', config, '--no-panel',
+    ]);
+    assert.equal(await readFile(config, 'utf8'), bytes, 'Device identity and credentials must survive byte for byte.');
+    for (const name of ['config.json', 'config.toml']) await assert.rejects(stat(path.join(f.installDir, name)), { code: 'ENOENT' });
+    const switched = path.join(f.temporary, `selected other 中文's.${format}`);
+    await writeFile(switched, bytes);
+    // A deliberate selection takes priority even if the old record is damaged.
+    await writeFile(record, 'invalid selection record\n');
+    const change = next.invoke(f.installDir, { extraArgs: [configFlag, switched] });
+    assert.equal(change.status, 0, change.stdout + change.stderr);
+    assert.equal(await readFile(record, 'utf8'), selectionBytes(switched));
+    const afterChange = next.invoke(f.installDir);
+    assert.equal(afterChange.status, 0, afterChange.stdout + afterChange.stderr);
+    assert.equal(JSON.parse(await readFile(path.join(f.temporary, 'last-call.json'), 'utf8'))[4], switched);
+    assert.ok((await readFile(path.join(f.installDir, launcherNames[0]), 'utf8')).includes(next.version));
+  });
+}
+
+test('legacy launcher selection is read as literal data and an unknown launcher requires explicit selection', { timeout: 180_000 }, async t => {
+  const f = await fixture(t, '0.0.0-install-test.12');
+  const config = path.join(f.temporary, "legacy external 中文's.toml");
+  await writeFile(config, 'device_id = "legacy-device"\n');
+  const first = f.invoke(f.installDir, { extraArgs: [configFlag, config] });
+  assert.equal(first.status, 0, first.stdout + first.stderr);
+  const record = path.join(f.installDir, selectionFilename);
+  await rm(record);
+  const next = await fixture(t, '0.0.0-install-test.13');
+  const upgrade = next.invoke(f.installDir);
+  assert.equal(upgrade.status, 0, upgrade.stdout + upgrade.stderr);
+  assert.equal(await readFile(record, 'utf8'), selectionBytes(config));
+  assert.equal(JSON.parse(await readFile(path.join(f.temporary, 'last-call.json'), 'utf8'))[4], config);
+
+  await rm(record);
+  const marker = path.join(f.temporary, 'untrusted-launcher-executed');
+  const malicious = windows ? `Set-Content -LiteralPath '${marker.replaceAll("'", "''")}' -Value unexpected\n` : `touch '${marker.replaceAll("'", "'\\''")}'\n`;
+  await writeFile(path.join(f.installDir, launcherNames[0]), malicious);
+  const old = await launcherBytes(f);
+  const refused = next.invoke(f.installDir);
+  assert.notEqual(refused.status, 0);
+  assert.match(refused.stdout + refused.stderr, /previous launcher configuration could not be identified/);
+  assert.match(refused.stdout + refused.stderr, /[Cc]onfig PATH/);
+  assert.deepEqual(await launcherBytes(f), old);
+  await assert.rejects(stat(marker), { code: 'ENOENT' });
+  await assert.rejects(stat(record), { code: 'ENOENT' });
+});
+
+test('missing, moved or invalid retained configuration preserves launchers and supports an explicit retry', { timeout: 180_000 }, async t => {
+  const f = await fixture(t, '0.0.0-install-test.14');
+  const config = path.join(f.temporary, "external original 中文's.json");
+  const bytes = '{"deviceId":"original-device"}\n';
+  await writeFile(config, bytes);
+  const initial = f.invoke(f.installDir, { extraArgs: [configFlag, config] });
+  assert.equal(initial.status, 0, initial.stdout + initial.stderr);
+  const record = path.join(f.installDir, selectionFilename);
+  const original = await launcherBytes(f);
+  const next = await fixture(t, '0.0.0-install-test.15');
+  await rm(config);
+  const missing = next.invoke(f.installDir);
+  assert.notEqual(missing.status, 0);
+  assert.match(missing.stdout + missing.stderr, /previous configuration is missing/);
+  assert.match(missing.stdout + missing.stderr, /[Cc]onfig PATH/);
+  await assert.rejects(stat(path.join(f.installDir, 'app', next.version)), { code: 'ENOENT' });
+  assert.deepEqual(await launcherBytes(f), original);
+  assert.equal(await readFile(record, 'utf8'), selectionBytes(config));
+
+  for (const invalidRecord of ['broken\n', `webcodex-config-path-v1\nrelative.toml\n`, selectionBytes(config) + 'unexpected extra data\n']) {
+    await writeFile(record, invalidRecord);
+    const invalid = next.invoke(f.installDir);
+    assert.notEqual(invalid.status, 0);
+    assert.match(invalid.stdout + invalid.stderr, /saved configuration selection is invalid/);
+    assert.deepEqual(await launcherBytes(f), original);
+    assert.equal(await readFile(record, 'utf8'), invalidRecord);
+  }
+  await writeFile(record, selectionBytes(config));
+  await writeFile(config, 'synthetic_invalid_config\n');
+  const corrupt = next.invoke(f.installDir);
+  assert.notEqual(corrupt.status, 0);
+  assert.match(corrupt.stdout + corrupt.stderr, /Synthetic configuration is invalid/);
+  assert.match(corrupt.stdout + corrupt.stderr, /[Cc]onfig PATH/);
+  assert.deepEqual(await launcherBytes(f), original);
+  assert.equal(await readFile(record, 'utf8'), selectionBytes(config));
+  await rm(config);
+  const moved = path.join(f.temporary, "moved configuration 中文's.json");
+  await writeFile(moved, bytes);
+  next.env.TEST_FAIL_SETUP_VERSION = next.version;
+  const failed = next.invoke(f.installDir, { extraArgs: [configFlag, moved] });
+  assert.notEqual(failed.status, 0);
+  assert.deepEqual(await launcherBytes(f), original);
+  assert.equal(await readFile(record, 'utf8'), selectionBytes(config));
+  delete next.env.TEST_FAIL_SETUP_VERSION;
+  const retry = next.invoke(f.installDir, { extraArgs: [configFlag, moved] });
+  assert.equal(retry.status, 0, retry.stdout + retry.stderr);
+  assert.equal(await readFile(record, 'utf8'), selectionBytes(moved));
+  const rerun = next.invoke(f.installDir);
+  assert.equal(rerun.status, 0, rerun.stdout + rerun.stderr);
+  assert.equal(await readFile(moved, 'utf8'), bytes);
+  assert.equal(JSON.parse(await readFile(path.join(f.temporary, 'last-call.json'), 'utf8'))[4], moved);
 });

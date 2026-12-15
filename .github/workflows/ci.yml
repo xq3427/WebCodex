@@ -38,3 +38,9 @@ jobs:
       - run: npm run test:repo
       - run: npm run audit:repo
       - run: npm run test:package
+      - name: Test Windows setup and tray in an isolated folder
+        if: runner.os == 'Windows'
+        run: npm run test:windows
+      - name: Test signed update switching and recovery
+        if: runner.os == 'Windows'
+        run: npm run test:updates

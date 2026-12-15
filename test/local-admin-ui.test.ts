@@ -25,6 +25,7 @@ class Element {
   getAttribute(key: string) { return this.attributes[key]??null; }
   scrollIntoView() { this.scrolled=true; }
   focus() { this.focused=true; }
+  select() { this.focused=true; }
   showModal() { this.open=true; }
   close() { this.open=false; }
   addEventListener(event: string,handler: Handler) { this.listeners.set(event,[...this.listeners.get(event)??[],handler]); }
@@ -52,8 +53,8 @@ function config() { return {ok:true,revision:REVISION,config_path:'D:\\WebCodex\
   secrets:{tunnelApiKey:true,httpBearerToken:true},read_only:{device_id:'11111111-2222-4333-8444-555555555555',execution_profiles:['restricted']},issues:[]}; }
 function reply(body:unknown,status=200){return{status,ok:status>=200&&status<300,json:async()=>valueClone(body)};}
 type Fetcher=(url:URL,init:any)=>unknown|Promise<unknown>;
-function harness(options:{fetch?:Fetcher;hash?:string;stored?:string;historyThrows?:boolean;storageThrows?:boolean}={}) {
-  const html=renderLocalAdmin(),ids=new Map<string,Element>(),staticNodes:Element[]=[];
+function harness(options:{fetch?:Fetcher;hash?:string;stored?:string;historyThrows?:boolean;storageThrows?:boolean;updates?:boolean}={}) {
+  const html=renderLocalAdmin({updates:options.updates}),ids=new Map<string,Element>(),staticNodes:Element[]=[];
   for(const match of html.matchAll(/<([a-z][a-z0-9]*)\b([^>]*)>/g)){
     const node=new Element(match[1],ids);staticNodes.push(node);for(const attr of match[2].matchAll(/([\w-]+)="([^"]*)"/g)){
       if(attr[1]==='id')node.id=attr[2];else if(attr[1].startsWith('data-'))node.dataset[attr[1].slice(5)]=attr[2];else node.setAttribute(attr[1],attr[2]);
@@ -79,7 +80,7 @@ function harness(options:{fetch?:Fetcher;hash?:string;stored?:string;historyThro
     history:{replaceState(){if(options.historyThrows)throw new Error(SECRET);sequence.push('clear-hash');location.hash='';}},
     sessionStorage:{getItem:(key:string)=>{if(options.storageThrows)throw new Error(SECRET);return storage.get(key)??null;},setItem:(key:string,value:string)=>{if(options.storageThrows)throw new Error(SECRET);storage.set(key,value);},removeItem:(key:string)=>storage.delete(key)},
     fetch:async(url:string,init:any)=>{sequence.push('fetch');const target=new URL(url);requests.push({url:target,init});await Promise.resolve();return options.fetch?options.fetch(target,init):defaultFetch(target,init);},
-    URL,URLSearchParams,AbortController,crypto:{randomUUID:()=> '12345678-1234-4123-8123-123456789abc'},
+    URL,URLSearchParams,AbortController,navigator:{clipboard:{writeText:async(_value:string)=>{}}},crypto:{randomUUID:()=> '12345678-1234-4123-8123-123456789abc'},
     setTimeout:(fn:Function)=>{timers.push(fn);return timers.length;},clearTimeout(){},setInterval:(fn:Function)=>{intervals.push(fn);return intervals.length;},
   },{timeout:3000});
   const get=(id:string)=>{assert.ok(ids.has(id),id);return ids.get(id)!;};
@@ -95,6 +96,42 @@ test('admin UI is deterministic, script-valid, self contained and uses no unsafe
   assert.doesNotMatch(html,/<script[^>]+src=|<link[^>]+href=|<iframe|<img|\bonclick=|\bstyle=|innerHTML|insertAdjacentHTML|localStorage|XMLHttpRequest|WebSocket/);
   const script=/<script>\n([\s\S]*?)\n<\/script>/.exec(html)?.[1];assert.ok(script);assert.doesNotThrow(()=>new vm.Script(script));
   assert.equal((html.match(/<script>/g)??[]).length,1);assert.equal((html.match(/<style>/g)??[]).length,1);
+});
+
+test('online update entry stays within the desktop panel and installs one checked release',async()=>{
+  let h!:ReturnType<typeof harness>;
+  const update={ok:true,supported:true,available:true,current_version:VERSION,latest_version:'0.16.0-preview.22',sequence:22,download_bytes:5798867};
+  h=harness({updates:true,fetch:(url,init)=>{
+    if(url.pathname==='/api/updates/check')return reply(update);
+    if(url.pathname==='/api/updates/prepare')return reply({ok:true,state:'ready',version:update.latest_version});
+    if(url.pathname==='/api/updates/commit')return reply({ok:true,state:'restarting',version:update.latest_version});
+    return h.defaultFetch(url,init);
+  }});
+  await h.settle();assert.equal(h.get('update-check').hidden,false);
+  await h.get('update-check').trigger('click');
+  assert.equal(h.get('update-dialog').open,true);assert.equal(h.get('update-install').disabled,false);
+  assert.match(h.get('update-details').textContent,/5.5 MB/);
+  await h.get('update-install').trigger('click');
+  assert.deepEqual(h.post('/api/updates/prepare'),[{version:update.latest_version,sequence:22}]);
+  assert.deepEqual(h.post('/api/updates/commit'),[{version:update.latest_version}]);
+  assert.equal(h.get('update-cancel').disabled,true);
+  assert.match(h.get('update-message').textContent,/正在重新启动/);
+  assert.equal((h.html.match(/id="update-dialog"/g)||[]).length,1);
+  assert.equal(harness().get('update-check').hidden,true);
+});
+
+test('online update reports validation failures and keeps drafts from being lost',async()=>{
+  let h!:ReturnType<typeof harness>;
+  h=harness({updates:true,fetch:(url,init)=>url.pathname==='/api/updates/check'?reply({ok:true,supported:true,available:true,latest_version:'0.16.0-preview.22',sequence:22}):h.defaultFetch(url,init)});
+  await h.settle();h.field('device.name').value='未保存草稿';await h.field('device.name').trigger('input');
+  await h.get('update-check').trigger('click');await h.get('update-install').trigger('click');
+  assert.equal(h.post('/api/updates/prepare').length,0);assert.match(h.get('update-message').textContent,/先保存或撤销/);
+  await h.get('update-close').trigger('click');assert.equal(h.get('update-dialog').open,false);
+  h=harness({updates:true,fetch:(url,init)=>url.pathname==='/api/updates/check'?reply({ok:false,error:{code:'UPDATE_SIGNATURE_INVALID',message:SECRET}},422):h.defaultFetch(url,init)});
+  await h.settle();await h.get('update-check').trigger('click');
+  assert.match(h.get('update-message').textContent,/签名验证失败/);assert.equal(h.get('update-install').disabled,true);
+  assert.equal(h.get('update-message').textContent.includes(SECRET),false);
+  await h.get('update-close').trigger('click');assert.equal(h.get('update-dialog').open,false);
 });
 
 test('admin removes fragment credentials before requests and sends only local authenticated requests',async()=>{
@@ -182,6 +219,19 @@ test('one-click full access opens every enabled workspace and all native command
   await h.get('access-check').trigger('click');assert.deepEqual(h.post('/api/access-check'),[{}]);assert.match(h.get('access-results').textContent,/配置为只读.*READ_ONLY/);
 });
 
+test('permission presets stay in the draft and preserve custom configuration until explicitly applied',async()=>{
+  for(const [preset,readOnly,mode] of [['read',true,'disabled'],['edit',false,'disabled'],['commands',false,'trusted-host']] as const){
+    const h=harness();await h.settle();assert.equal(h.post('/api/config/save').length,0);
+    h.get('permission-preset').value=preset;await h.get('apply-permission-preset').trigger('click');
+    assert.equal(h.field('workspaces.0.readOnly').checked,readOnly);assert.equal(h.labeled('本机命令执行').checked,mode==='trusted-host');
+    assert.equal(h.post('/api/config/save').length,0);assert.equal(h.post('/api/runtime').length,0);
+    await h.get('validate').trigger('click');const patch=h.post('/api/config/validate')[0].patch;
+    if(preset==='read')assert.equal(Object.keys(patch).length,0);else assert.equal(patch.workspaces[0].readOnly,false);
+    if(preset==='commands')assert.deepEqual(patch.execution,{mode:'trusted-host',commandPolicy:'all'});
+    h.get('permission-preset').value='custom';await h.get('apply-permission-preset').trigger('click');assert.equal(h.field('workspaces.0.readOnly').checked,readOnly);
+  }
+});
+
 test('save and restart uses the exact committed revision and does not re-read an unrelated revision',async()=>{
   const h=harness();await h.settle();h.field('device.name').value='重启测试';await h.field('device.name').trigger('input');const pending=h.get('save-restart').trigger('click');await h.settle();await h.get('dialog-confirm').trigger('click');await pending;
   assert.deepEqual(h.post('/api/runtime'),[{action:'restart',expected_revision:SAVED}]);assert.equal(h.requests.filter(r=>r.url.pathname==='/api/config').length,1);assert.match(h.get('runtime-heading').textContent,/正在启动/);
@@ -198,21 +248,36 @@ test('external launchers cannot be stopped/restarted; owned stop omits a stale c
 
 test('runtime refresh distinguishes local HTTP readiness from a connected stdio tunnel across transport changes',async()=>{
   const h=harness();await h.settle();h.setRuntime({state:'running',managed:true,connected:true,transport:'stdio'});await h.get('connection-refresh').trigger('click');
-  assert.equal(h.get('runtime-heading').textContent,'服务已连接');assert.match(h.get('runtime-subtitle').textContent,/可回到 ChatGPT 调用 WebCodex/);
+  assert.equal(h.get('runtime-heading').textContent,'隧道轮询已验证');assert.match(h.get('runtime-subtitle').textContent,/请复制只读测试/);
   h.field('server.transport').value='http';await h.field('server.transport').trigger('input');await h.get('connection-refresh').trigger('click');
-  assert.equal(h.get('runtime-heading').textContent,'服务已连接','an unsaved transport draft must not relabel the running service');
+  assert.equal(h.get('runtime-heading').textContent,'隧道轮询已验证','an unsaved transport draft must not relabel the running service');
   h.setRuntime({transport:'http'});await h.get('connection-refresh').trigger('click');
   for(const id of ['runtime-heading','runtime-state','connection-runtime'])assert.equal(h.get(id).textContent,'本机 HTTP 已就绪');
   assert.equal(h.get('runtime-subtitle').textContent,'本机 HTTP 接口已启动，尚未验证 ChatGPT 接入。');assert.doesNotMatch(h.get('runtime-subtitle').textContent,/已观测到有效连接|可回到 ChatGPT 调用/);
   h.setRuntime({transport:'stdio'});await h.get('connection-refresh').trigger('click');
-  assert.equal(h.get('runtime-heading').textContent,'服务已连接');assert.match(h.get('runtime-subtitle').textContent,/可回到 ChatGPT 调用 WebCodex/);assert.equal(h.post('/api/runtime').length,0);
+  assert.equal(h.get('runtime-heading').textContent,'隧道轮询已验证');assert.match(h.get('runtime-subtitle').textContent,/请复制只读测试/);assert.equal(h.post('/api/runtime').length,0);
+});
+
+test('overview separates current tunnel evidence from historical counts and copies a read-only verification prompt',async()=>{
+  const h=harness();await h.settle();h.setRuntime({state:'running',managed:true,connected:true,connection_verified:true,transport:'stdio',configuration_status:'current',
+    tunnel:{state:'connected_no_tool_calls',mcp_ready:true,poll_fresh:true,poll_age_seconds:2,successful_tool_calls:0,route_mode:'direct'},diagnostics:{enabled:true,available:true,current_instance_only:true,events:[]}});
+  await h.pollRuntime();assert.equal(h.get('runtime-heading').textContent,'隧道在线，等待 ChatGPT 首次调用');assert.match(h.get('evidence-poll').textContent,/轮询有效.*直连/);
+  const before=h.requests.length;await h.get('copy-verification').trigger('click');assert.equal(h.requests.length,before);
+  assert.match(h.get('verification-request').value,/system_status 和 workspace_list/);assert.match(h.get('verification-request').value,/不要读取文件内容、修改文件或运行命令/);
+  h.setRuntime({tunnel:{state:'connected_tools_called',successful_tool_calls:999},diagnostics:{enabled:true,available:true,current_instance_only:true,events:[{method:'tools/call',tool:'system_status',outcome:'responded',started_at:'2025-01-01T00:00:00Z'}]}});
+  await h.pollRuntime();assert.match(h.get('evidence-calls').textContent,/system_status：尚未观测/);
+  const recent=new Date().toISOString();h.setRuntime({diagnostics:{enabled:true,available:true,current_instance_only:true,events:[{method:'tools/call',tool:'system_status',outcome:'responded',started_at:recent},{method:'tools/call',tool:'workspace_list',outcome:'rejected',error_code:'READ_ONLY',started_at:recent}]}});
+  await h.pollRuntime();assert.match(h.get('evidence-calls').textContent,/system_status：响应已发送/);assert.match(h.get('evidence-calls').textContent,/workspace_list：已拒绝.*READ_ONLY/);assert.doesNotMatch(h.get('evidence-calls').textContent,/成功/);
+  h.setRuntime({connected:false,connection_verified:false,configuration_status:'unavailable',error_code:'CONFIG_ERROR',tunnel:{state:'rate_limited',last_error_category:'rate_limited'}});
+  await h.pollRuntime();assert.equal(h.get('runtime-heading').textContent,'连接待确认');assert.equal(h.get('runtime-dot').dataset.state,'warning');assert.match(h.get('evidence-config').textContent,/磁盘配置无法读取/);assert.match(h.get('evidence-poll').textContent,/本机健康检查观察到 429 限流/);
+  h.setRuntime({diagnostics:{enabled:false,available:false,events:[]}});await h.pollRuntime();assert.match(h.get('evidence-calls').textContent,/诊断已关闭，无法确认请求是否到达/);
 });
 
 test('failed runtime polling marks previous success stale, preserves its timestamp and recovers',async()=>{
   let rejectRuntime=false;let h!:ReturnType<typeof harness>;
   h=harness({fetch:(url,init)=>{if(rejectRuntime&&url.pathname==='/api/runtime')throw new Error(SECRET);return h.defaultFetch(url,init);}});
   await h.settle();h.setRuntime({state:'running',managed:true,connected:true,transport:'stdio'});await h.pollRuntime();
-  assert.equal(h.get('runtime-heading').textContent,'服务已连接');assert.equal(h.get('local-dot').dataset.state,'ok');
+  assert.equal(h.get('runtime-heading').textContent,'隧道轮询已验证');assert.equal(h.get('local-dot').dataset.state,'ok');
   const lastChecked=h.get('runtime-updated').textContent;
   h.field('device.name').value='尚未保存';await h.field('device.name').trigger('input');
   rejectRuntime=true;await h.pollRuntime();
@@ -221,7 +286,7 @@ test('failed runtime polling marks previous success stale, preserves its timesta
   assert.equal(h.get('runtime-updated').textContent,lastChecked);assert.match(h.get('runtime-subtitle').textContent,/尚未确认服务是否仍在运行/);
   for(const id of ['runtime-start','runtime-stop','runtime-restart','save-restart'])assert.equal(h.get(id).disabled,true);
   assert.equal(h.field('device.name').value,'尚未保存');assert.equal(h.allText().includes(SECRET),false);
-  rejectRuntime=false;await h.pollRuntime();assert.equal(h.get('runtime-heading').textContent,'服务已连接');assert.equal(h.get('local-status').textContent,'本机已连接');assert.equal(h.get('runtime-stop').disabled,false);
+  rejectRuntime=false;await h.pollRuntime();assert.equal(h.get('runtime-heading').textContent,'隧道轮询已验证');assert.equal(h.get('local-status').textContent,'本机已连接');assert.equal(h.get('runtime-stop').disabled,false);
 });
 
 test('a failed service action invalidates every restart path until a fresh runtime read',async()=>{
@@ -292,7 +357,7 @@ test('a late failed runtime read cannot replace newer success or clear its crede
     await h.settle();queue=true;await h.pollRuntime();await h.pollRuntime();assert.equal(pending.length,2);
     pending[1].resolve(reply({state:'running',managed:true,connected:true,transport:'stdio'}));await h.settle();
     if(lateFailure==='network')pending[0].reject(new Error(SECRET));else pending[0].resolve(reply({ok:false},401));
-    await h.settle();assert.equal(h.get('runtime-heading').textContent,'服务已连接',lateFailure);assert.equal(h.get('local-status').textContent,'本机已连接',lateFailure);assert.equal(h.get('runtime-stop').disabled,false);
+    await h.settle();assert.equal(h.get('runtime-heading').textContent,'隧道轮询已验证',lateFailure);assert.equal(h.get('local-status').textContent,'本机已连接',lateFailure);assert.equal(h.get('runtime-stop').disabled,false);
     assert.equal(h.storage.get(KEY),TOKEN,'a superseded 401 must not invalidate current credentials');assert.equal(h.allText().includes(SECRET),false);
   }
 });

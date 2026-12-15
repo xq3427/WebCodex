@@ -20,11 +20,19 @@ test('tunnel progress describes foreground startup and only reports connection a
   assert.equal(lines.length, 4);
   assert.ok(lines.every(line => !line.includes('Connected;')));
   reporter.observe(status('connected_no_tool_calls', { connected: true, exit_code: 0 }));
-  assert.match(lines.at(-1)!, /Connected;.*No successful ChatGPT tool call.*Keep this terminal open; Ctrl\+C stops/);
+  assert.match(lines.at(-1)!, /Connected;.*No ChatGPT tool response.*Keep this terminal open; Ctrl\+C stops/);
   reporter.observe(status('connected_tools_called', { connected: true, successful_tool_calls: 1, exit_code: 0 }));
-  assert.match(lines.at(-1)!, /a ChatGPT tool call has completed successfully/);
+  assert.match(lines.at(-1)!, /tool response was observed \(HTTP 200\).*does not confirm.*operation succeeded/);
   reporter.phase('stopped');
   assert.match(lines.at(-1)!, /Tunnel stopped/);
+});
+
+test('a transport 200 including an MCP error never claims operation success, and rate limits have a local source', () => {
+  const { lines, reporter } = fixture();
+  reporter.observe(status('connected_tools_called', { connected: true, successful_tool_calls: 1 }));
+  assert.doesNotMatch(lines[0], /completed successfully|call.*succeeded/);
+  reporter.observe(status('rate_limited'));
+  assert.match(lines[1], /local tunnel health observation.*429.*does not identify the source/);
 });
 
 test('tunnel progress suppresses repeated health polls but reports connection loss and recovery', () => {

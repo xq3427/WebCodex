@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
-import { lstatSync } from 'node:fs';
+import { lstatSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { JSONRPCMessage, RequestId } from '@modelcontextprotocol/sdk/types.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
@@ -151,18 +151,28 @@ function readRows(db:DatabaseSync,limit:number,instanceId?:string) {
 }
 
 /** Local CLI only: inspect an active daemon without acquiring its StateStore lease. */
-export function readMcpDiagnostics(config: AppConfig,limit=20) {
+export function readMcpDiagnostics(config: AppConfig,limit=20,options: { currentInstanceOnly?: boolean } = {}) {
   const base = {enabled:config.diagnostics?.enabled ?? true,max_events:config.diagnostics?.maxEvents ?? 1000,read_only:true,
     limitation:'Records show local protocol handling, not whether ChatGPT can access a tool or read an attachment.'};
   const databasePath = path.join(config.stateDir,'webcodex.sqlite');
   try {
+    let instanceId: string | undefined;
+    if(options.currentInstanceOnly) {
+      let current=path.parse(config.stateDir).root;
+      for(const part of config.stateDir.slice(current.length).split(path.sep).filter(Boolean)){current=path.join(current,part);const metadata=lstatSync(current);if(!metadata.isDirectory()||metadata.isSymbolicLink())throw new Error('state_unavailable');}
+      const lockFile=path.join(config.stateDir,'daemon.lock'),metadata=lstatSync(lockFile);
+      if(!metadata.isFile()||metadata.isSymbolicLink()||metadata.nlink!==1||metadata.size>4096)throw new Error('instance_unavailable');
+      const lock=JSON.parse(readFileSync(lockFile,'utf8')) as {pid?:number;instance_id?:string};
+      if(!Number.isSafeInteger(lock.pid)||lock.pid!<=0||typeof lock.instance_id!=='string'||!/^[0-9a-f-]{36}$/i.test(lock.instance_id))throw new Error('instance_unavailable');
+      process.kill(lock.pid!,0);instanceId=lock.instance_id;
+    }
     const metadata = lstatSync(databasePath);
     if (!metadata.isFile() || metadata.isSymbolicLink() || metadata.nlink!==1) return {...base,available:false,reason:'state_unavailable',events:[]};
     const db = new DatabaseSync(databasePath,{readOnly:true});
     try {
       db.exec('PRAGMA query_only=ON');
       const exists = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='mcp_diagnostics'").get();
-      return exists ? {...base,available:true,events:readRows(db,Math.min(100,Math.max(1,limit)))}
+      return exists ? {...base,available:true,...(options.currentInstanceOnly?{current_instance_only:true}:{}),events:readRows(db,Math.min(100,Math.max(1,limit)),instanceId)}
         : {...base,available:false,reason:'no_diagnostic_records_upgrade_or_start_service',events:[]};
     } finally { db.close(); }
   } catch { return {...base,available:false,reason:'state_unavailable',events:[]}; }

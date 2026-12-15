@@ -12,7 +12,8 @@ import { setupReleaseCatalog } from './setup-catalog.js';
 
 type Platform = 'win32' | 'linux' | 'darwin';
 type Architecture = 'x64' | 'arm64';
-type Tool = 'git' | 'rg' | 'tunnel';
+export type ManagedSetupTool = 'git' | 'rg' | 'tunnel';
+type Tool = ManagedSetupTool;
 type DownloadOptions = { maxBytes: number; proxyUrl?: string; onProgress?: (received: number) => void };
 type ReleaseAsset = { name: string; size: number; digest?: string; browser_download_url: string; url?: string };
 type Release = { tag_name: string; html_url: string; draft: boolean; prerelease: boolean; assets: ReleaseAsset[] };
@@ -379,7 +380,7 @@ async function existingInstall(root: string, tool: Tool, platform: Platform, arc
   } catch { throw conflict(); }
 }
 
-async function install(tool: Tool, toolsDir: string, platform: Platform, arch: Architecture, options: SetupToolsOptions, deps: SetupToolsDependencies): Promise<SetupToolRecord> {
+async function install(tool: Tool, toolsDir: string, platform: Platform, arch: Architecture, options: SetupToolsOptions, deps: SetupToolsDependencies, pinnedVersion?: string, expectedExecutable?: string): Promise<SetupToolRecord> {
   const root = path.join(toolsDir, directories[tool]);
   const existing = await existingInstall(root, tool, platform, arch);
   if (existing) { options.onProgress?.(`${tool}: using the verified local installation.`); return existing; }
@@ -408,11 +409,13 @@ async function install(tool: Tool, toolsDir: string, platform: Platform, arch: A
       return get(asset.browser_download_url, maxBytes, progress);
     }
   };
-  options.onProgress?.(`${tool}: checking the official release.`);
+  const versionPattern = tool === 'tunnel' ? /^v\d+\.\d+\.\d+$/ : tool === 'git' ? /^v\d+\.\d+\.\d+\.windows\.\d+$/ : /^\d+\.\d+\.\d+$/;
+  if (pinnedVersion && !versionPattern.test(pinnedVersion)) throw error('SETUP_REPAIR_PATH_INVALID', 'The managed executable path does not identify a supported release. Select or restore a valid tool path before repair.');
+  options.onProgress?.(`${tool}: checking the official release${pinnedVersion ? ` ${pinnedVersion}` : ''}.`);
   let release: Release;
-  try { release = JSON.parse((await get(`https://api.github.com/repos/${repositories[tool]}/releases/latest`, META_LIMIT)).toString('utf8')); }
+  try { release = JSON.parse((await get(`https://api.github.com/repos/${repositories[tool]}/releases/${pinnedVersion ? `tags/${encodeURIComponent(pinnedVersion)}` : 'latest'}`, META_LIMIT)).toString('utf8')); }
   catch (cause) {
-    if (cause instanceof AppError && cause.code === 'SETUP_DOWNLOAD_FAILED') {
+    if (cause instanceof AppError && cause.code === 'SETUP_DOWNLOAD_FAILED' && (!pinnedVersion || pinnedVersion === setupReleaseCatalog[tool].tag_name)) {
       // A release ships the exact public metadata of reviewed stable versions.
       // Only metadata unavailability uses this pinned fallback; malformed data
       // and source-policy failures are never replaced by a guessed release.
@@ -422,8 +425,7 @@ async function install(tool: Tool, toolsDir: string, platform: Platform, arch: A
     } else if (cause instanceof AppError) throw cause;
     else throw error('SETUP_RELEASE_INVALID', 'The official release metadata is malformed.');
   }
-  const versionPattern = tool === 'tunnel' ? /^v\d+\.\d+\.\d+$/ : tool === 'git' ? /^v\d+\.\d+\.\d+\.windows\.\d+$/ : /^\d+\.\d+\.\d+$/;
-  if (!release || release.draft !== false || release.prerelease !== false || !versionPattern.test(release.tag_name) || release.html_url !== `https://github.com/${repositories[tool]}/releases/tag/${release.tag_name}` || !Array.isArray(release.assets)) throw error('SETUP_RELEASE_INVALID', 'Expected official stable release metadata with a supported version tag.');
+  if (!release || release.draft !== false || release.prerelease !== false || !versionPattern.test(release.tag_name) || pinnedVersion && release.tag_name !== pinnedVersion || release.html_url !== `https://github.com/${repositories[tool]}/releases/tag/${release.tag_name}` || !Array.isArray(release.assets)) throw error('SETUP_RELEASE_INVALID', 'Expected official stable release metadata with a supported version tag.');
   const filename = archiveName(tool, release.tag_name, platform, arch), archive = releaseAsset(release, filename, repositories[tool]);
   const assets = [archive];
   if (tool === 'tunnel') assets.push(...[filename.replace(/\.zip$/, '-licenses.txt'), filename.replace(/\.zip$/, '.spdx.json')].map(name => releaseAsset(release, name, repositories[tool])));
@@ -500,6 +502,7 @@ async function install(tool: Tool, toolsDir: string, platform: Platform, arch: A
       archive: relativeArchive.split(path.sep).join('/'), archiveSha256: checksums.get(filename)!,
       verification: 'SHA-256 verified against the same official GitHub release metadata/checksums; provenance signature not verified.', files,
     };
+    if (expectedExecutable && path.resolve(expectedExecutable) !== path.resolve(executable)) throw error('SETUP_REPAIR_PATH_INVALID', 'The official archive does not restore the configured executable path. No installation was published; review the configured tool path.');
     await writeFile(path.join(stage, 'install.json'), JSON.stringify(record, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
     const version = await (deps.probe ?? probeExecutable)(path.join(stage, relativeBinary));
     // The official Go client prints "0.0.14+<sha> (git sha: ...)" without a
@@ -601,4 +604,132 @@ export async function installSetupTools(options: SetupToolsOptions, deps: SetupT
     const node: SetupToolRecord = { tool: 'node', executable: process.execPath, version: process.version, source: 'current_runtime', verification: 'Current Node.js runtime; setup does not replace it.' };
     return { nodePath: node.executable, gitPath: git.executable, rgPath: rg.executable, tunnelPath: tunnel.executable, installed: [node, git, rg, tunnel] };
   } finally { await releaseLock(); }
+}
+
+/** Probe one already selected executable without searching, downloading, or changing disk. */
+export async function probeSetupExecutable(executable: string | undefined, deps: SetupToolsDependencies = {}): Promise<string | undefined> {
+  if (!executable || !path.isAbsolute(executable) || /[\x00-\x1f\x7f]/.test(executable) || /\.(?:cmd|bat|ps1)$/i.test(executable)) return undefined;
+  return (deps.probe ?? probeExecutable)(executable);
+}
+
+/** Hash a selected custom executable as a regular file before a version probe. */
+export async function inspectSetupExecutableSha256(executable: string): Promise<string> {
+  return sha(await plainBytes(executable, FILE_LIMIT));
+}
+
+/** Discover a system Git/ripgrep executable using setup's existing safe PATH probe. */
+export async function inspectSetupExecutable(tool: 'git' | 'rg', selected: string, deps: SetupToolsDependencies = {}): Promise<SetupToolRecord | undefined> {
+  const platform = deps.platform ?? process.platform, arch = deps.arch ?? process.arch;
+  if (!['win32', 'linux', 'darwin'].includes(platform) || !['x64', 'arm64'].includes(arch)) throw error('SETUP_PLATFORM_UNSUPPORTED', 'Automatic setup supports Windows, macOS and Linux on x64 or arm64.');
+  const normalized = selected === 'auto' || selected === tool || selected === 'system' ? 'auto' : selected;
+  return discover(tool, normalized, platform as Platform, deps.env ?? process.env, deps.probe ?? probeExecutable);
+}
+
+/** Validate an installer-managed tool directory and its complete recorded file hashes. */
+export async function inspectManagedSetupTool(toolsDir: string, tool: ManagedSetupTool, deps: SetupToolsDependencies = {}): Promise<SetupToolRecord | undefined> {
+  const platform = deps.platform ?? process.platform, arch = deps.arch ?? process.arch;
+  if (!['win32', 'linux', 'darwin'].includes(platform) || !['x64', 'arm64'].includes(arch)) throw error('SETUP_PLATFORM_UNSUPPORTED', 'Automatic setup supports Windows, macOS and Linux on x64 or arm64.');
+  if (!path.isAbsolute(toolsDir)) throw error('SETUP_PATH_INVALID', 'toolsDir must be an absolute local directory.');
+  const root = path.join(path.resolve(toolsDir), directories[tool]);
+  const record = await existingInstall(root, tool, platform as Platform, arch as Architecture);
+  if (!record) return undefined;
+  const version = await (deps.probe ?? probeExecutable)(record.executable);
+  const tunnelVersion = new RegExp('^(?:tunnel-client\\s+(?:version\\s+)?)?v?' + record.version.replace(/^v/, '').replaceAll('.', '\\.') + '(?:[+\\s(]|$)', 'i');
+  if (!version || !(tool === 'git' ? /^git version / : tool === 'rg' ? /^ripgrep / : tunnelVersion).test(version)) throw conflict();
+  return record;
+}
+
+export interface ManagedSetupToolState { record: SetupToolRecord; missingFiles: string[] }
+/** Only installer-generated absolute executable paths qualify for automatic restoration. */
+export function managedSetupVersion(toolsDir: string, tool: ManagedSetupTool, executable: string, deps: SetupToolsDependencies = {}): string | undefined {
+  const platform = deps.platform ?? process.platform, arch = deps.arch ?? process.arch;
+  const root = path.join(path.resolve(toolsDir), directories[tool]);
+  if (!path.isAbsolute(executable) || !within(root, executable)) return undefined;
+  const relative = path.relative(root, executable).split(path.sep).join('/');
+  const versionPattern = tool === 'git' ? '(v[0-9]+\\.[0-9]+\\.[0-9]+\\.windows\\.[0-9]+)' : tool === 'tunnel' ? '(v[0-9]+\\.[0-9]+\\.[0-9]+)' : '([0-9]+\\.[0-9]+\\.[0-9]+)';
+  const match = new RegExp('^' + versionPattern + '-' + platform + '-' + arch + '/bin/(.+)$').exec(relative);
+  if (!match) return undefined;
+  const binary = tool === 'git' ? 'cmd/git.exe' : (tool === 'rg' ? 'rg' : 'tunnel-client') + (platform === 'win32' ? '.exe' : '');
+  if (tool === 'git' ? match[2] !== binary : path.posix.basename(match[2]) !== binary) return undefined;
+  try { safeMember(match[2], false); } catch { return undefined; }
+  return match[1];
+}
+
+async function restorableInstall(root: string, tool: Tool, platform: Platform, arch: Architecture): Promise<ManagedSetupToolState & { contents: Map<string, Buffer> }> {
+  try {
+    await plainDirectory(root, false);
+    const manifest = JSON.parse((await plainBytes(path.join(root, 'install.json'), META_LIMIT)).toString('utf8')) as Installation;
+    if (!manifest || !Array.isArray(manifest.files) || manifest.files.length > MAX_MEMBERS || !manifest.files.length) throw conflict();
+    const executable = recordedPath(root, manifest.executable), archive = recordedPath(root, manifest.archive);
+    const version = managedSetupVersion(path.dirname(root), tool, executable, { platform, arch });
+    if (!version || version !== manifest.version || manifest.releaseUrl !== `https://github.com/${repositories[tool]}/releases/tag/${version}` ||
+      manifest.platform !== platform || ![arch, arch === 'x64' ? 'amd64' : 'arm64'].includes(manifest.architecture ?? '') ||
+      !/^[a-f0-9]{64}$/.test(manifest.executableSha256) || !/^[a-f0-9]{64}$/.test(manifest.archiveSha256)) throw conflict();
+    const filename = archiveName(tool, version, platform, arch), versionDir = path.join(root, `${version}-${platform}-${arch}`);
+    if (archive !== path.join(versionDir, filename)) throw conflict();
+    const bytes = await plainBytes(archive, ARCHIVE_LIMIT);
+    if (sha(bytes) !== manifest.archiveSha256) throw conflict();
+    const members = extractMembers(bytes, filename);
+    const contents = new Map<string, Buffer>();
+    for (const member of members) if (member.data !== undefined) contents.set(path.join(versionDir, 'bin', member.name), member.data);
+    if (contents.size !== manifest.files.length || !contents.has(executable) || sha(contents.get(executable)!) !== manifest.executableSha256) throw conflict();
+    const seen = new Set<string>(), missingFiles: string[] = [];
+    for (const entry of manifest.files) {
+      const file = recordedPath(root, entry.path), expected = contents.get(file);
+      if (!expected || seen.has(file) || sha(expected) !== entry.sha256) throw conflict();
+      seen.add(file);
+      try { if (sha(await plainBytes(file, FILE_LIMIT)) !== entry.sha256) throw conflict(); }
+      catch (cause) { if ((cause as NodeJS.ErrnoException).code === 'ENOENT') missingFiles.push(file); else throw cause; }
+    }
+    return { record: { tool, executable, version, source: 'official_release', verification: manifest.verification, executableSha256: manifest.executableSha256, archiveSha256: manifest.archiveSha256 }, missingFiles, contents };
+  } catch { throw conflict(); }
+}
+
+/** Recognize missing recorded files without treating modified files or damaged manifests as repairable. */
+export async function inspectManagedSetupToolState(toolsDir: string, tool: ManagedSetupTool, deps: SetupToolsDependencies = {}): Promise<ManagedSetupToolState | undefined> {
+  const platform = deps.platform ?? process.platform, arch = deps.arch ?? process.arch;
+  const root = path.join(path.resolve(toolsDir), directories[tool]);
+  try { await lstat(root); }
+  catch (cause) { if ((cause as NodeJS.ErrnoException).code === 'ENOENT') return undefined; throw cause; }
+  try {
+    const record = await inspectManagedSetupTool(toolsDir, tool, deps);
+    return record ? { record, missingFiles: [] } : undefined;
+  } catch {
+    if (!['win32', 'linux', 'darwin'].includes(platform) || !['x64', 'arm64'].includes(arch)) throw conflict();
+    const state = await restorableInstall(root, tool, platform as Platform, arch as Architecture);
+    if (!state.missingFiles.length) throw conflict();
+    return { record: state.record, missingFiles: state.missingFiles };
+  }
+}
+
+/** Install one missing managed dependency under the same lock and archive checks as first-run setup. */
+export async function installManagedSetupTool(
+  tool: ManagedSetupTool, options: SetupToolsOptions, deps: SetupToolsDependencies = {}, pinnedVersion?: string, expectedExecutable?: string,
+): Promise<SetupToolRecord> {
+  const platform = deps.platform ?? process.platform, arch = deps.arch ?? process.arch;
+  if (!['win32', 'linux', 'darwin'].includes(platform) || !['x64', 'arm64'].includes(arch)) throw error('SETUP_PLATFORM_UNSUPPORTED', 'Automatic setup supports Windows, macOS and Linux on x64 or arm64.');
+  proxyAddress(options.proxyUrl);
+  if (!path.isAbsolute(options.toolsDir)) throw error('SETUP_PATH_INVALID', 'toolsDir must be an absolute local directory.');
+  const toolsDir = path.resolve(options.toolsDir);
+  await plainDirectory(toolsDir, true);
+  const releaseLock = await acquireSetupLock(toolsDir);
+  try {
+    const state = await inspectManagedSetupToolState(toolsDir, tool, deps);
+    if (state) {
+      if (pinnedVersion && state.record.version !== pinnedVersion || expectedExecutable && path.resolve(state.record.executable) !== path.resolve(expectedExecutable)) throw conflict();
+      if (!state.missingFiles.length) return state.record;
+      const restore = await restorableInstall(path.join(toolsDir, directories[tool]), tool, platform as Platform, arch as Architecture);
+      for (const file of restore.missingFiles) {
+        await plainDirectory(path.dirname(file), true);
+        await writeFile(file, restore.contents.get(file)!, { flag: 'wx', mode: file === restore.record.executable ? 0o755 : 0o644 });
+        if (process.platform !== 'win32') await chmod(file, file === restore.record.executable ? 0o755 : 0o644);
+      }
+      const verified = await inspectManagedSetupTool(toolsDir, tool, deps);
+      if (!verified) throw conflict();
+      options.onProgress?.(`${tool}: restored missing files from the verified local archive.`);
+      return verified;
+    }
+    return await install(tool, toolsDir, platform as Platform, arch as Architecture, options, deps, pinnedVersion, expectedExecutable);
+  }
+  finally { await releaseLock(); }
 }
